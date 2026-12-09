@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Kamui game starter</title>
+    <style>
+      body { font: 15px/1.5 system-ui, sans-serif; max-width: 680px; margin: 40px auto; padding: 0 16px; color: #1b1b1f; }
+      h1 { font-size: 22px; }
+      button { font: inherit; padding: 8px 14px; margin: 4px 8px 4px 0; cursor: pointer; }
+      button:disabled { opacity: 0.5; }
+      code, pre { font: 13px/1.5 ui-monospace, monospace; }
+      pre { background: #f4f4f6; padding: 12px; white-space: pre-wrap; word-break: break-all; }
+      .note { color: #5c5c66; }
+      #board { display: grid; grid-template-columns: repeat(16, 24px); gap: 2px; margin: 16px 0; }
+      #board div { width: 24px; height: 24px; background: #ececf1; border-radius: 3px; }
+      #board div.me { background: #2b6cb0; }
+      #pad { display: grid; grid-template-columns: repeat(3, 48px); gap: 4px; }
+      #pad button { margin: 0; padding: 8px 0; }
+    </style>
+  </head>
+  <body>
+    <h1>Kamui game starter</h1>
+    <p class="note">A 16 by 16 board on Starknet. Sign in once with Kamui; each move is then a transaction signed by a session key and paid by the game, with nothing to confirm.</p>
+    <p id="who"></p>
+    <div id="board" hidden></div>
+    <div id="actions"></div>
+    <pre id="log"></pre>
+    <script type="module" src="/main.js"></script>
+  </body>
+</html>

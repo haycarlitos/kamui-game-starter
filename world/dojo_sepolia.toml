@@ -1,0 +1,16 @@
+[world]
+name = "Kamui game starter"
+description = "A 16 by 16 board. Each player moves one square per transaction; the moves are signed by a Kamui session key and paid by the game's sponsor."
+seed = "kamui_game"
+
+[namespace]
+default = "kamui_game"
+
+[env]
+rpc_url = "https://api.cartridge.gg/x/starknet/sepolia"
+# The deployer account. Keep the key out of this file: pass it with
+#   sozo migrate --profile sepolia --account-address 0x... --private-key $DEPLOYER_KEY
+# or export DOJO_ACCOUNT_ADDRESS and DOJO_PRIVATE_KEY for the shell that runs sozo.
+
+[writers]
+"kamui_game" = ["kamui_game-actions"]

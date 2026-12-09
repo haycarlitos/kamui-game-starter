@@ -1,0 +1,21 @@
+{
+  "$schema": "https://raw.githubusercontent.com/starknet-innovation/kamui/main/presets/schema.json",
+  "id": "game-starter",
+  "name": "Kamui game starter",
+  "description": "The reference game: a 16 by 16 board where each move is one sponsored session call.",
+  "origins": ["http://localhost:5177"],
+  "chains": {
+    "SN_SEPOLIA": {
+      "contracts": [
+        {
+          "address": "0x0",
+          "name": "Game board",
+          "description": "The kamui_game-actions contract of the game's Dojo world. Replace the address with the one `sozo inspect` prints after the Sepolia migration.",
+          "methods": [
+            { "entrypoint": "move", "name": "Move", "description": "Moves your piece one square: left, right, up or down.", "sponsored": true }
+          ]
+        }
+      ]
+    }
+  }
+}

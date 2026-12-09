@@ -1,0 +1,16 @@
+[world]
+name = "Kamui game starter"
+description = "A 16 by 16 board. Each player moves one square per transaction; the moves are signed by a Kamui session key and paid by the game's sponsor."
+seed = "kamui_game"
+
+[namespace]
+default = "kamui_game"
+
+[env]
+rpc_url = "http://localhost:5050/"
+# The first prefunded account of `katana --dev` (seed 0). Development only.
+account_address = "0x127fd5f1fe78a71f8bcd1fec63e3fe2f0486b6ecd5c86a0466c3a21fa5cfcec"
+private_key = "0xc5b2fcab997346f3ea1c00b002ecf6f382c5f9c9659a3894eb783c5320f912"
+
+[writers]
+"kamui_game" = ["kamui_game-actions"]
