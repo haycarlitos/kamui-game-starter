@@ -63,30 +63,24 @@ Open the page, click "Play with Kamui", sign in at the keychain, approve the ses
 
 Until the SDK is published, the client's `package.json` points at a sibling checkout of the Kamui repository (`file:../../kamui/sdk`); the quickstart in the Kamui docs describes the same workaround with `npm pack`. Once `@kamui/sdk` is on npm, replace the `file:` dependency with the version.
 
-## 4. Sepolia
+## 4. Mainnet
+
+The game runs on mainnet from the start; there is no Sepolia step.
 
 ```sh
 cd world
-export DOJO_ACCOUNT_ADDRESS=0x...   # a funded Sepolia account
+export DOJO_ACCOUNT_ADDRESS=0x...   # a funded mainnet account
 export DOJO_PRIVATE_KEY=0x...       # never in a file that is committed
-sozo build && sozo migrate --profile sepolia
-sozo inspect --profile sepolia      # the actions address on Sepolia
+sozo build && sozo migrate --profile mainnet
+sozo inspect --profile mainnet      # the actions address on mainnet
 ```
 
-Then:
+A migration declares three classes (the world, the model and the actions contract) and deploys the world; the deployer pays for them in STRK. Then:
 
-1. Put the Sepolia `actions` address in `preset.json` under `SN_SEPOLIA`, and your public origin (bare `https://...`, no path) in `origins`.
+1. Put the mainnet `actions` address in `preset.json` under `SN_MAIN`, and your public origin (bare `https://...`, no path) in `origins`.
 2. Submit the preset: open a pull request to the Kamui repository adding `presets/game-starter.json` (the review process is in `presets/README.md` there). Until it is merged and deployed, the hosted keychain shows the request's raw scope with a note that it is not reviewed; the game still works.
-3. Ask the Kamui team for the game's app key and sponsor token (quickstart, step 2) and put them in the client's `.env`. The backend operator adds the budget with `"preset": "game-starter"`.
-4. Run the client with `KEYCHAIN_URL` pointing at the hosted Sepolia keychain and `RPC_URL` at a Sepolia node.
-
-## 5. Mainnet
-
-The same steps against `--profile mainnet`, a mainnet RPC and the mainnet keychain, with these differences:
-
-- `preset.json` gets an `SN_MAIN` entry with the mainnet `actions` address. One preset covers both networks; the keychain picks the chain the account is on.
-- A declare costs real STRK: the world, the model and the actions contract are three classes. Fund the deployer accordingly and keep its key out of the repository.
-- Sponsorship on mainnet needs a budget with a preset; the backend's `FUNDING.md` describes the funding policy.
+3. Ask the Kamui team for the game's app key and sponsor token (quickstart, step 2) and put them in the client's `.env`. The backend operator adds the budget with `"preset": "game-starter"`; the sponsor's relayer pays for every move the preset marks sponsored.
+4. Run the client with `KEYCHAIN_URL` pointing at the hosted keychain and `RPC_URL` at a mainnet node.
 
 ## What is deliberately small
 
