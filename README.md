@@ -17,7 +17,7 @@ This README goes from an empty machine to a game on mainnet. Each step says what
 | sozo | 1.8.7 | `asdf plugin add sozo https://github.com/dojoengine/asdf-sozo.git && asdf install sozo 1.8.7` |
 | [starknet-devnet](https://github.com/0xSpaceShard/starknet-devnet) (local only, optional) | 0.12 | `docker run --rm -p 127.0.0.1:5050:5050 shardlabs/starknet-devnet-rs:latest --seed 0` |
 | [bun](https://bun.sh) | 1.2 or later | per its docs |
-| [docker](https://docs.docker.com/get-docker/) (local keychain only) | any recent | per its docs |
+| [docker](https://docs.docker.com/get-docker/) (local devnet and keychain only) | any recent | per its docs |
 
 `world/.tool-versions` pins scarb and sozo for that folder, so `asdf` picks them when you `cd` there. Starknet mainnet 0.14.4 declares only Sierra 1.10 classes, which is what Cairo 2.22 emits; Dojo 1.8 was released against Cairo 2.13 but builds unchanged on 2.22, and `world/Scarb.toml` asks for `starknet = "2.22.0"` for that reason. A build on 2.13 (Sierra 1.7) is refused by the mainnet gateway.
 
