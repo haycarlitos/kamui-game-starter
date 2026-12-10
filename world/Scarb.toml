@@ -15,7 +15,7 @@ dojo = "1.8.0"
 starknet = "2.22.0"
 
 [[target.starknet-contract]]
-# CASM next to every Sierra class: scripts/deploy-mainnet.ts declares with it (sozo 1.8 cannot compile Sierra 1.10).
+# CASM next to every Sierra class: scripts/deploy.ts declares with it (sozo 1.8 cannot compile Sierra 1.10).
 casm = true
 build-external-contracts = ["dojo::world::world_contract::world"]
 
