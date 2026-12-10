@@ -48,6 +48,7 @@ The keychain and the backend come from the Kamui repository and run against the 
 git clone https://github.com/starknet-innovation/kamui && cd kamui
 (cd services/backend && bun install && cp .env.example .env.local)   # fill RPC_URL, the relayer and SPONSOR_BUDGETS_FILE
 (cd services/backend && bun run service:api)                          # http://localhost:3000
+(cd sdk && bun install)                                               # the keychain imports the SDK's source, so its dependencies come first
 (cd keychain && bun install && bun scripts/prover-assets.ts && bun run server.ts)   # http://localhost:5173
 ```
 
@@ -61,7 +62,7 @@ Give the game its own budget so `/sponsor` pays for moves and nothing else: in t
 cd client
 cp .env.example .env               # RPC_URL, ACTIONS_ADDRESS, KEYCHAIN_URL, API_URL, and the sponsor credentials
 bun install                        # @kamui/sdk comes from ../../kamui/sdk until it is on npm: build it first
-(cd ../../kamui/sdk && bun install && bun run build)
+(cd ../../kamui/sdk && bun run build)   # bun install happened in section 2
 bun run start                      # http://localhost:5177
 ```
 
