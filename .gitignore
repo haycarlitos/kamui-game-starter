@@ -1,3 +1,6 @@
 node_modules/
 .env
 .DS_Store
+world/target/
+# Local chains come and go; mainnet.json is the record that is committed.
+deployments/katana.json

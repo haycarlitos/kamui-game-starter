@@ -1,0 +1,43 @@
+{
+  "classes": {
+    "world": "0x7e3bb6a341c56ba0667788eed99dba84ad7eeb485fab9b608e10cf4bd71f00b",
+    "actions": "0x342c9a1acefc7d40a9f7803e7100317d95c0ccbc7bcc02dacdeb7501173e0ab",
+    "m_Position": "0x34beda287717cc4e40914fc0df2d164c6a1e3f629f923b9442f33bae72995b6",
+    "e_Moved": "0x62d2871e180603fac4406b87fe2efbbc55daba1940cee3e5c5d55e54eb4580a"
+  },
+  "txs": [
+    {
+      "what": "declare world (class 0x7e3bb6a341c56ba0667788eed99dba84ad7eeb485fab9b608e10cf4bd71f00b)",
+      "tx": "0x50874a0fca621b1fa25a6b12ca5f9c6c4ce2d2e2d944db44b43d6d98cc0ad12",
+      "feeStrk": "84.164559"
+    },
+    {
+      "what": "declare actions (class 0x342c9a1acefc7d40a9f7803e7100317d95c0ccbc7bcc02dacdeb7501173e0ab)",
+      "tx": "0x50fdaa13ce1657df1d580c0090368856fa9c1b03957590b291813c1eda02d39",
+      "feeStrk": "9.073301"
+    },
+    {
+      "what": "declare m_Position (class 0x34beda287717cc4e40914fc0df2d164c6a1e3f629f923b9442f33bae72995b6)",
+      "tx": "0xeec45591e403cb5646cb07c88d424cf1052170c99b49f1b2d2ca55471e6d2b",
+      "feeStrk": "3.784226"
+    },
+    {
+      "what": "declare e_Moved (class 0x62d2871e180603fac4406b87fe2efbbc55daba1940cee3e5c5d55e54eb4580a)",
+      "tx": "0x6ee87317c0370c6ef2c5f222efd3a9f331b7bf499351374eeeca23aefee374d",
+      "feeStrk": "4.014638"
+    },
+    {
+      "what": "deploy world at 0x248ea2bc56b9521453fca8e75db97dae0b892edc86fe0fe8bec4fafbc12b8c2",
+      "tx": "0x7d876e8dbabc85f5f603efaab2053d3fb31ee03f7e06111ad58c12965d34576",
+      "feeStrk": "0.120122"
+    },
+    {
+      "what": "register namespace, model, event and actions; init; grant actions the namespace",
+      "tx": "0x62ca41c3d74171c02fde60786f0d6a67fd2212adbd549516b2dc350e3e49cc1",
+      "feeStrk": "0.354618"
+    }
+  ],
+  "world": "0x248ea2bc56b9521453fca8e75db97dae0b892edc86fe0fe8bec4fafbc12b8c2",
+  "registered": true,
+  "actions": "0xb95737c09a85e8ac3cb3202d3137090d9602d0fe566952c2465500aa85d981"
+}

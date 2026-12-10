@@ -13,26 +13,32 @@ This README goes from an empty machine to a game on mainnet. Each step says what
 | Tool | Version | Install |
 |---|---|---|
 | [asdf](https://asdf-vm.com) | any recent | per its docs |
-| scarb | 2.13.1 | `asdf plugin add scarb && asdf install scarb 2.13.1` |
+| scarb | 2.22.0 | `asdf plugin add scarb && asdf install scarb 2.22.0` |
 | sozo | 1.8.7 | `asdf plugin add sozo https://github.com/dojoengine/asdf-sozo.git && asdf install sozo 1.8.7` |
-| katana (local only) | 1.8.x | `asdf plugin add katana https://github.com/dojoengine/asdf-katana.git && asdf install katana latest` |
+| katana (local only, optional) | a 1.x the plugin lists | `asdf plugin add katana https://github.com/dojoengine/asdf-katana.git && asdf list all katana && asdf install katana <version>` (`latest` resolves to a wrong tag today) |
 | [bun](https://bun.sh) | 1.2 or later | per its docs |
 | [docker](https://docs.docker.com/get-docker/) (local keychain only) | any recent | per its docs |
 
-`world/.tool-versions` pins scarb and sozo for that folder, so `asdf` picks them when you `cd` there. Dojo 1.8 builds with Cairo 2.13.1 (Sierra 1.7), which Starknet mainnet accepts. Kamui's own contracts use a newer Cairo; the two never share a build.
+`world/.tool-versions` pins scarb and sozo for that folder, so `asdf` picks them when you `cd` there. Starknet mainnet 0.14.4 declares only Sierra 1.10 classes, which is what Cairo 2.22 emits; Dojo 1.8 was released against Cairo 2.13 but builds unchanged on 2.22, and `world/Scarb.toml` asks for `starknet = "2.22.0"` for that reason. A build on 2.13 (Sierra 1.7) is refused by the mainnet gateway.
 
 ## 1. The world, locally
 
 ```sh
 cd world
-katana --dev --dev.no-fee          # terminal 1: a local Starknet
 sozo build && sozo test            # the two world tests and the two model tests
-sozo migrate                       # terminal 2: deploys the world to katana
-sozo inspect                       # prints the `kamui_game-actions` address: that is ACTIONS_ADDRESS
-sozo execute kamui_game-actions move -c 1 --wait   # the deployer moves Right once
 ```
 
-The `move` entry point takes one felt, the `Direction` variant: `0` Left, `1` Right, `2` Up, `3` Down. `position(player)` returns `player, x, y, moves`; a player who never moved is at `(0, 0)`.
+To run the world on a local Katana, start `katana --dev --dev.no-fee` in another terminal and deploy with the same script mainnet uses (section 4), pointed at it:
+
+```sh
+cd scripts && bun install
+export STARKNET_RPC_URL=http://localhost:5050
+export DEPLOYER_ADDRESS=0x...       # one of the prefunded accounts Katana prints at start
+export DEPLOYER_PRIVATE_KEY=0x...
+SCARB_PROFILE=dev bun run deploy    # prints the actions address: that is ACTIONS_ADDRESS
+```
+
+`sozo migrate` and `sozo inspect` do not work with this world on any chain: the build is Sierra 1.10 (see section 0) and sozo 1.8.7 cannot compile that to CASM. Whether your Katana accepts a Sierra 1.10 declare depends on its version; this repository was proven on mainnet, not on Katana. The `move` entry point takes one felt, the `Direction` variant: `0` Left, `1` Right, `2` Up, `3` Down. `position(player)` returns `player, x, y, moves`; a player who never moved is at `(0, 0)`.
 
 ## 2. Kamui, locally
 
@@ -68,16 +74,18 @@ Until the SDK is published, the client's `package.json` points at a sibling chec
 The game runs on mainnet from the start; there is no Sepolia step.
 
 ```sh
-cd world
-export DOJO_ACCOUNT_ADDRESS=0x...   # a funded mainnet account
-export DOJO_PRIVATE_KEY=0x...       # never in a file that is committed
-sozo build && sozo migrate --profile mainnet
-sozo inspect --profile mainnet      # the actions address on mainnet
+cd scripts && bun install
+export DEPLOYER_ADDRESS=0x...       # a funded mainnet account (about 120 STRK of declares)
+export DEPLOYER_PRIVATE_KEY=0x...   # never in a file that is committed
+export STARKNET_RPC_URL=https://...  # a mainnet JSON-RPC endpoint
+bun run deploy
 ```
 
-A migration declares three classes (the world, the model and the actions contract) and deploys the world; the deployer pays for them in STRK. Then:
+`scripts/deploy.ts` does what `sozo migrate` does: it declares the four classes (world, actions, the model and the event), deploys the world, registers the namespace and the resources, initialises `actions` and grants it the namespace, then checks the world agrees. Progress is written to `deployments/mainnet.json`, so a rerun resumes. `bun run move` then moves the deployer's own piece once and reads it back, a smoke test of the deployment. The reference deployment is in that file: world `0x248ea2bc...12b8c2`, actions `0xb95737c0...5d981`, four declares and two transactions, about 102 STRK on 10 December 2026. `sozo migrate` itself cannot reach mainnet today: it embeds a Sierra 1.7 compiler and mainnet 0.14.4 accepts only Sierra 1.10 classes, so it stops at "Cannot compile Sierra version 1.10.0". Keep using `sozo build` and `sozo test`; the local Katana flow in section 1 is unaffected.
 
-1. Put the mainnet `actions` address in `preset.json` under `SN_MAIN`, and your public origin (bare `https://...`, no path) in `origins`.
+Then:
+
+1. Put the mainnet `actions` address (printed at the end, also in `deployments/mainnet.json`) in `preset.json` under `SN_MAIN`, and your public origin (bare `https://...`, no path) in `origins`.
 2. Submit the preset: open a pull request to the Kamui repository adding `presets/game-starter.json` (the review process is in `presets/README.md` there). Until it is merged and deployed, the hosted keychain shows the request's raw scope with a note that it is not reviewed; the game still works.
 3. Ask the Kamui team for the game's app key and sponsor token (quickstart, step 2) and put them in the client's `.env`. The backend operator adds the budget with `"preset": "game-starter"`; the sponsor's relayer pays for every move the preset marks sponsored.
 4. Run the client with `KEYCHAIN_URL` pointing at the hosted keychain and `RPC_URL` at a mainnet node.
