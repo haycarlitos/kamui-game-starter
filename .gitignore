@@ -4,3 +4,4 @@ node_modules/
 world/target/
 # Local chains come and go; mainnet.json is the record that is committed.
 deployments/katana.json
+deployments/sn_sepolia.json

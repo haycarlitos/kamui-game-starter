@@ -15,7 +15,7 @@ This README goes from an empty machine to a game on mainnet. Each step says what
 | [asdf](https://asdf-vm.com) | any recent | per its docs |
 | scarb | 2.22.0 | `asdf plugin add scarb && asdf install scarb 2.22.0` |
 | sozo | 1.8.7 | `asdf plugin add sozo https://github.com/dojoengine/asdf-sozo.git && asdf install sozo 1.8.7` |
-| katana (local only, optional) | a 1.x the plugin lists | `asdf plugin add katana https://github.com/dojoengine/asdf-katana.git && asdf list all katana && asdf install katana <version>` (`latest` resolves to a wrong tag today) |
+| [starknet-devnet](https://github.com/0xSpaceShard/starknet-devnet) (local only, optional) | 0.12 | `docker run --rm -p 127.0.0.1:5050:5050 shardlabs/starknet-devnet-rs:latest --seed 0` |
 | [bun](https://bun.sh) | 1.2 or later | per its docs |
 | [docker](https://docs.docker.com/get-docker/) (local keychain only) | any recent | per its docs |
 
@@ -28,21 +28,24 @@ cd world
 sozo build && sozo test            # the two world tests and the two model tests
 ```
 
-To run the world on a local Katana, start `katana --dev --dev.no-fee` in another terminal and deploy with the same script mainnet uses (section 4), pointed at it:
+To run the world locally, start starknet-devnet (section 0) in another terminal and deploy with the same script mainnet uses (section 4), pointed at it. Devnet prints its prefunded accounts at start, and `devnet_getPredeployedAccounts` returns them with their private keys:
 
 ```sh
 cd scripts && bun install
-export STARKNET_RPC_URL=http://localhost:5050
-export DEPLOYER_ADDRESS=0x...       # one of the prefunded accounts Katana prints at start
+export STARKNET_RPC_URL=http://127.0.0.1:5050
+export DEPLOYER_ADDRESS=0x...       # one of the prefunded accounts (devnet_getPredeployedAccounts)
 export DEPLOYER_PRIVATE_KEY=0x...
 SCARB_PROFILE=dev bun run deploy    # prints the actions address: that is ACTIONS_ADDRESS
+bun run move                        # moves the deployer's piece once and reads it back
 ```
 
-`sozo migrate` and `sozo inspect` do not work with this world on any chain: the build is Sierra 1.10 (see section 0) and sozo 1.8.7 cannot compile that to CASM. Whether your Katana accepts a Sierra 1.10 declare depends on its version; this repository was proven on mainnet, not on Katana. The `move` entry point takes one felt, the `Direction` variant: `0` Left, `1` Right, `2` Up, `3` Down. `position(player)` returns `player, x, y, moves`; a player who never moved is at `(0, 0)`.
+Devnet identifies itself as `SN_SEPOLIA`, so the script keeps its progress in `deployments/sn_sepolia.json` (ignored by git); delete that file after restarting devnet. Verified on 10 December 2026 with starknet-devnet 0.12.0: four declares, the deploy, the registration and a move, about 5 STRK of devnet funds.
+
+Katana does not work with this world: a Sierra 1.10 declare makes Katana 1.7.1 and 1.8.0-rc.9 panic (`crates/executor/src/blockifier/utils.rs`), so there is no Katana or Slot step in this README until a Katana release accepts Sierra 1.10. `sozo migrate` and `sozo inspect` do not work with this world on any chain either: the build is Sierra 1.10 (see section 0) and sozo 1.8.7 cannot compile that to CASM; this repository was proven on mainnet and on devnet. The `move` entry point takes one felt, the `Direction` variant: `0` Left, `1` Right, `2` Up, `3` Down. `position(player)` returns `player, x, y, moves`; a player who never moved is at `(0, 0)`.
 
 ## 2. Kamui, locally
 
-The keychain and the backend come from the Kamui repository and run against the same network as the world. Follow `services/backend/README.md`, `services/pepper/README.md` and the "Run" section of `keychain/README.md` there, with `RPC_URL=http://localhost:5050` for katana. The outline:
+The keychain and the backend come from the Kamui repository and run against the same network as the world. Follow `services/backend/README.md`, `services/pepper/README.md` and the "Run" section of `keychain/README.md` there, with `RPC_URL=http://127.0.0.1:5050` for devnet. The outline:
 
 ```sh
 git clone https://github.com/starknet-innovation/kamui && cd kamui
@@ -82,7 +85,7 @@ export STARKNET_RPC_URL=https://...  # a mainnet JSON-RPC endpoint
 bun run deploy
 ```
 
-`scripts/deploy.ts` does what `sozo migrate` does: it declares the four classes (world, actions, the model and the event), deploys the world, registers the namespace and the resources, initialises `actions` and grants it the namespace, then checks the world agrees. Progress is written to `deployments/mainnet.json`, so a rerun resumes. `bun run move` then moves the deployer's own piece once and reads it back, a smoke test of the deployment. The reference deployment is in that file: world `0x248ea2bc...12b8c2`, actions `0xb95737c0...5d981`, four declares and two transactions, about 102 STRK on 10 December 2026. `sozo migrate` itself cannot reach mainnet today: it embeds a Sierra 1.7 compiler and mainnet 0.14.4 accepts only Sierra 1.10 classes, so it stops at "Cannot compile Sierra version 1.10.0". Keep using `sozo build` and `sozo test`; the local Katana flow in section 1 is unaffected.
+`scripts/deploy.ts` does what `sozo migrate` does: it declares the four classes (world, actions, the model and the event), deploys the world, registers the namespace and the resources, initialises `actions` and grants it the namespace, then checks the world agrees. Progress is written to `deployments/mainnet.json`, so a rerun resumes. `bun run move` then moves the deployer's own piece once and reads it back, a smoke test of the deployment. The reference deployment is in that file: world `0x248ea2bc...12b8c2`, actions `0xb95737c0...5d981`, four declares and two transactions, about 102 STRK on 10 December 2026. `sozo migrate` itself cannot reach mainnet today: it embeds a Sierra 1.7 compiler and mainnet 0.14.4 accepts only Sierra 1.10 classes, so it stops at "Cannot compile Sierra version 1.10.0". Keep using `sozo build` and `sozo test`; the local devnet flow in section 1 uses the same script.
 
 Then:
 

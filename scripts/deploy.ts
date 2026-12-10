@@ -1,5 +1,5 @@
 // Declares and deploys the world, doing by hand what `sozo migrate` does, on mainnet or on a local
-// Katana.
+// starknet-devnet.
 //
 // Why not sozo: mainnet 0.14.4 declares only Sierra 1.10 classes (Cairo 2.22). Dojo 1.8 builds on
 // Cairo 2.22, but sozo 1.8.7 carries a Sierra 1.7 compiler and cannot produce the CASM hash a
@@ -8,12 +8,12 @@
 //
 // Environment (export them in the shell that runs this, never in a file of the repo):
 //   DEPLOYER_ADDRESS, DEPLOYER_PRIVATE_KEY   a funded account (mainnet: about 120 STRK of declares;
-//                                            Katana: one of the accounts it prints at start)
+//                                            devnet: one of its prefunded accounts)
 //   STARKNET_RPC_URL                         a JSON-RPC v0.9 or v0.10 endpoint of that chain
 //   ESTIMATE_RPC_URL (optional)              an endpoint that estimates declares, if yours refuses
 //
 // Progress is kept in deployments/<chain>.json (mainnet.json for SN_MAIN); a rerun skips what is
-// done and resumes. Delete the Katana file after restarting Katana.
+// done and resumes. Delete the devnet file (sn_sepolia.json) after restarting devnet.
 import { Account, CallData, RpcProvider, byteArray, ec, hash, json, num, shortString, type Call } from 'starknet';
 
 const RPC = process.env.STARKNET_RPC_URL;
