@@ -90,6 +90,12 @@ Then:
 3. Ask the Kamui team for the game's app key and sponsor token (quickstart, step 2) and put them in the client's `.env`. The backend operator adds the budget with `"preset": "game-starter"`; the sponsor's relayer pays for every move the preset marks sponsored.
 4. Run the client with `KEYCHAIN_URL` pointing at the hosted keychain and `RPC_URL` at a mainnet node.
 
+### Reference run: ten moves through a session
+
+On 10 December 2026 the client played on mainnet end to end: a Kamui account signed in to the keychain, approved the `game-starter` preset's session, and sent ten moves with the arrow keys. Each move was a session call paid by this game's budget through `/sponsor`, confirmed 7 to 8 seconds after the key press, about 0.09 STRK each. The session grant and the ten transaction hashes are in the Kamui docs, "Build a game on Kamui", section "On mainnet".
+
+That run had the keychain and the backend on one machine against mainnet. The backend ran in PostgreSQL mode with a funding policy whose app entry names this preset, and `client/.env` carried the matching `SPONSOR_APP_KEY` and `SPONSOR_SERVER_TOKEN` (FUNDING.md in the Kamui repository). Against the hosted keychain the client is the same; only `KEYCHAIN_URL`, `API_URL` and the credentials change.
+
 ## What is deliberately small
 
 One model, one action, no spawn, no Torii indexer: the client reads the player's square with a single `call` to the `position` view. A real game adds models and actions to `world/src` and entries to `preset.json`; every new function a session may call gets a name and a description there, and `sponsored` says whether the game pays for it.
