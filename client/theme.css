@@ -4,7 +4,8 @@
  * Same names and values as the Kamui keychain's tokens (keychain/theme/tokens.css), so a game and
  * the keychain it opens look like one product: Starknet's Infinite Blue and White Flare as the two
  * backgrounds, the Nebula gradient as the accent, Inter as the typeface (used where installed: the
- * page loads no fonts). The :root block is the dark theme; the light block applies for
+ * page loads no fonts). Two light values differ from the keychain's: --k-mute and --k-accent are
+ * darker so the panel's small text meets 4.5:1. The :root block is the dark theme; the light block applies for
  * data-theme="light" and, with data-theme="auto" (the default), on a device set to light. The
  * server sets data-theme from KAMUI_THEME. game.css and fx.ts read these variables and nothing
  * else, so a new look is a new set of values here, or a new [data-theme] block.
@@ -35,6 +36,7 @@
   --k-warn: #fbf2b1;
   --k-danger: #ff8a80;
   --k-danger-bg: rgba(255, 138, 128, 0.12);
+  --k-on-danger: #0c0c4f;                /* text on a danger fill: 7.8:1 on #ff8a80 */
 
   /* Type */
   --k-font: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
@@ -73,15 +75,16 @@
 
 :root[data-theme="light"] {
   color-scheme: light;
-  --k-bg: #fbfbfb; --k-surface: #ffffff; --k-surface-2: #f1f1f8; --k-ink: #0c0c4f; --k-mute: #6985a3;
+  /* Muted text 5.6:1 on white and 5.0:1 on surface-2; accent 4.8:1 on white; on-accent 4.7:1 at the gradient's light end. */
+  --k-bg: #fbfbfb; --k-surface: #ffffff; --k-surface-2: #f1f1f8; --k-ink: #0c0c4f; --k-mute: #4f6a8a;
   --k-line: #cdcde8; --k-line-strong: #a1a1d6;
-  --k-accent: #3f8cff; --k-accent-2: #1c1c84; --k-on-accent: #fbfbfb;
+  --k-accent: #2b6fd6; --k-accent-2: #1c1c84; --k-on-accent: #fbfbfb;
   --k-ok: #15803d; --k-ok-bg: rgba(21, 128, 61, 0.08); --k-ok-line: rgba(21, 128, 61, 0.35);
-  --k-danger: #b42318; --k-danger-bg: rgba(180, 35, 24, 0.08);
-  --k-shadow: 0 24px 64px rgba(12, 12, 79, 0.12); --k-glow: 0 10px 30px rgba(63, 140, 255, 0.30);
-  --g-cell-bg: #e6e6f2; --g-trail: #3f8cff; --g-ghost: #15803d;
-  --g-burst: #3f8cff, #1c1c84, #15803d, #ec796b;
-  --g-backdrop: radial-gradient(60% 50% at 20% 0%, rgba(63, 140, 255, 0.14), transparent 60%),
+  --k-danger: #b42318; --k-danger-bg: rgba(180, 35, 24, 0.08); --k-on-danger: #ffffff;
+  --k-shadow: 0 24px 64px rgba(12, 12, 79, 0.12); --k-glow: 0 10px 30px rgba(43, 111, 214, 0.30);
+  --g-cell-bg: #e6e6f2; --g-trail: #2b6fd6; --g-ghost: #15803d;
+  --g-burst: #2b6fd6, #1c1c84, #15803d, #ec796b;
+  --g-backdrop: radial-gradient(60% 50% at 20% 0%, rgba(43, 111, 214, 0.14), transparent 60%),
                 radial-gradient(50% 40% at 90% 10%, rgba(236, 121, 107, 0.12), transparent 60%);
 }
 
@@ -89,15 +92,16 @@
 @media (prefers-color-scheme: light) {
   :root:not([data-theme="dark"]):not([data-theme="light"]) {
     color-scheme: light;
-    --k-bg: #fbfbfb; --k-surface: #ffffff; --k-surface-2: #f1f1f8; --k-ink: #0c0c4f; --k-mute: #6985a3;
+    /* Muted text 5.6:1 on white and 5.0:1 on surface-2; accent 4.8:1 on white; on-accent 4.7:1 at the gradient's light end. */
+    --k-bg: #fbfbfb; --k-surface: #ffffff; --k-surface-2: #f1f1f8; --k-ink: #0c0c4f; --k-mute: #4f6a8a;
     --k-line: #cdcde8; --k-line-strong: #a1a1d6;
-    --k-accent: #3f8cff; --k-accent-2: #1c1c84; --k-on-accent: #fbfbfb;
+    --k-accent: #2b6fd6; --k-accent-2: #1c1c84; --k-on-accent: #fbfbfb;
     --k-ok: #15803d; --k-ok-bg: rgba(21, 128, 61, 0.08); --k-ok-line: rgba(21, 128, 61, 0.35);
-    --k-danger: #b42318; --k-danger-bg: rgba(180, 35, 24, 0.08);
-    --k-shadow: 0 24px 64px rgba(12, 12, 79, 0.12); --k-glow: 0 10px 30px rgba(63, 140, 255, 0.30);
-    --g-cell-bg: #e6e6f2; --g-trail: #3f8cff; --g-ghost: #15803d;
-    --g-burst: #3f8cff, #1c1c84, #15803d, #ec796b;
-    --g-backdrop: radial-gradient(60% 50% at 20% 0%, rgba(63, 140, 255, 0.14), transparent 60%),
+    --k-danger: #b42318; --k-danger-bg: rgba(180, 35, 24, 0.08); --k-on-danger: #ffffff;
+    --k-shadow: 0 24px 64px rgba(12, 12, 79, 0.12); --k-glow: 0 10px 30px rgba(43, 111, 214, 0.30);
+    --g-cell-bg: #e6e6f2; --g-trail: #2b6fd6; --g-ghost: #15803d;
+    --g-burst: #2b6fd6, #1c1c84, #15803d, #ec796b;
+    --g-backdrop: radial-gradient(60% 50% at 20% 0%, rgba(43, 111, 214, 0.14), transparent 60%),
                   radial-gradient(50% 40% at 90% 10%, rgba(236, 121, 107, 0.12), transparent 60%);
   }
 }

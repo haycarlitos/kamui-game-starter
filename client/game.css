@@ -66,7 +66,7 @@ a { color: inherit; }
   font: 700 13px/1.4 var(--k-font); font-variant-numeric: tabular-nums; color: var(--k-on-accent); background: var(--k-gradient); box-shadow: var(--k-glow);
   animation: rise 1100ms var(--k-ease) forwards;
 }
-.toast.bad { background: var(--k-danger); color: #fff; box-shadow: none; }
+.toast.bad { background: var(--k-danger); color: var(--k-on-danger); box-shadow: none; }
 @keyframes rise { 0% { opacity: 0; translate: 0 6px; } 15% { opacity: 1; translate: 0 0; } 70% { opacity: 1; } 100% { opacity: 0; translate: 0 -28px; } }
 
 /* The panel */
