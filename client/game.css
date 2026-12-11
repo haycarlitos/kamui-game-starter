@@ -97,6 +97,8 @@ a { color: inherit; }
 
 /* The status line: the last outcome in words. Empty until something happens, but keeps its height. */
 .status { font-size: 13.5px; line-height: 1.45; min-height: 1.45em; color: var(--k-mute); }
+/* Read by assistive tech, invisible on screen: the live regions in index.html. Not display: none, which would silence them. */
+.sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; border: 0; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; }
 .status.ok { color: var(--k-ink); }
 .status.bad { color: var(--k-danger); }
 #actions { display: grid; gap: 12px; justify-items: center; }
@@ -115,7 +117,8 @@ button.primary { width: 100%; background: var(--k-gradient); color: var(--k-on-a
 button.quiet { border-color: transparent; background: transparent; color: var(--k-mute); padding: 8px 12px; font-size: 13px; }
 button.quiet:hover { color: var(--k-ink); transform: none; }
 #pad { display: grid; grid-template-columns: repeat(3, 64px); grid-template-rows: repeat(3, 56px); gap: 6px; }
-#pad button { padding: 0; border-radius: 12px; font-size: 20px; }
+/* Every key stays at least 44 by 44 CSS pixels, the touch target floor, whatever the grid below says. */
+#pad button { padding: 0; min-width: 44px; min-height: 44px; border-radius: 12px; font-size: 20px; }
 #pad button.blank { visibility: hidden; }
 #pad button.pressed, #pad button:active { background: var(--k-gradient); color: var(--k-on-accent); border-color: transparent; transform: scale(0.96); }
 
@@ -136,14 +139,16 @@ details[open] summary::after { content: '\2212'; }
   .panel { position: static; }
   .stage { max-width: none; }
 }
-/* A phone on its side: the board is capped by the viewport's height and the panel sits beside it,
- * so the piece and the pad are on screen together. */
-@media (max-width: 900px) and (orientation: landscape) {
+/* A phone on its side, or any short landscape viewport (844 by 390, 1000 by 450): the board is capped
+ * by the viewport's height and the panel sits beside it, so the whole board, the piece and the pad are
+ * on screen together with no vertical scrolling. 88px is the header row with its paddings and the gap
+ * below it; svh is the small viewport, so the browser's own bars do not push the board under the fold. */
+@media (max-width: 900px) and (orientation: landscape), (orientation: landscape) and (max-height: 500px) {
   .app { grid-template-columns: minmax(0, 1fr) minmax(240px, 320px); grid-template-areas: 'top top' 'stage panel'; gap: 12px 16px; padding: 12px 16px 24px; }
   .top { gap: 12px; }
   .note { display: none; }
-  .stage { max-width: calc(100vh - 88px); justify-self: center; }
-  .panel { padding: 14px; gap: 10px; }
+  .stage { max-width: calc(100vh - 88px); max-width: min(100%, calc(100svh - 88px)); justify-self: center; }
+  .panel { position: static; padding: 14px; gap: 10px; }
   #pad { grid-template-rows: repeat(3, 44px); }
 }
 @media (max-width: 480px) {

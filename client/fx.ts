@@ -19,7 +19,8 @@ export interface GameFx {
   failed(sentence: string): void;
   /** Nothing was sent and nothing failed: the cap, an edge, a retry. Said, not punished. */
   notice(sentence: string): void;
-  /** The status line in the panel: the last outcome in words. A live region for assistive tech. */
+  /** The status line in the panel: the last outcome in words. Announced to assistive tech too: a
+   * 'bad' tone is an alert, said at once; anything else is polite and coalesced across a burst. */
   status(sentence: string, tone?: 'ok' | 'bad'): void;
   /** Moves left in the session, for the HUD. */
   budget(left: number): void;
@@ -32,6 +33,59 @@ const $ = (id: string) => document.getElementById(id);
 /** Consecutive confirmations faster than this keep the streak alive. */
 const STREAK_SECONDS = 15;
 const TRAIL = 10;
+/** The polite live region is written at most this often. */
+const ANNOUNCE_MS = 1500;
+
+/* What a screen reader hears. The two regions (#announce, polite; #alert, role alert) are in
+ * index.html from load, since a live region added later is not reliably announced, and only ever
+ * get their text replaced. Routine state (a confirmed move, a notice, the moves left) is coalesced:
+ * a burst of arrows within a second is one sentence, the latest state wins, at most one update per
+ * ANNOUNCE_MS. A failure is said at once through the alert region and never dropped. */
+class Announcer {
+  private sentence = '';
+  private left: number | null = null;
+  private said = { sentence: '', left: null as number | null };
+  private timer = 0;
+  private flushed = -Infinity;
+
+  say(sentence: string) {
+    this.sentence = sentence;
+    this.schedule();
+  }
+
+  budget(left: number) {
+    this.left = left;
+    this.schedule();
+  }
+
+  alert(sentence: string) {
+    const node = $('alert');
+    if (!node) return;
+    // The failure replaces whatever routine sentence was waiting: the pending flush would only repeat
+    // an older state over it. Moves left still go out on the next change.
+    this.sentence = this.said.sentence = sentence;
+    node.textContent = sentence;
+  }
+
+  private schedule() {
+    if (this.timer) return;
+    const wait = Math.max(0, this.flushed + ANNOUNCE_MS - performance.now());
+    this.timer = window.setTimeout(() => this.flush(), wait);
+  }
+
+  private flush() {
+    this.timer = 0;
+    const node = $('announce');
+    if (!node) return;
+    const parts: string[] = [];
+    if (this.sentence !== this.said.sentence) parts.push(this.sentence);
+    if (this.left !== null && this.left !== this.said.left) parts.push(`${this.left} moves left`);
+    this.said = { sentence: this.sentence, left: this.left };
+    if (!parts.length) return;
+    this.flushed = performance.now();
+    node.textContent = parts.join('. ');
+  }
+}
 
 /* Sound: short synthesised tones, no assets. Off when the player says so (remembered). */
 class Blips {
@@ -81,6 +135,7 @@ export class DefaultFx implements GameFx {
   private streak = 0;
   private shown = { moves: 0 };
   private blips = new Blips();
+  private announcer = new Announcer();
   private particles: { x: number; y: number; vx: number; vy: number; life: number; color: string; r: number }[] = [];
   private raf = 0;
 
@@ -130,9 +185,13 @@ export class DefaultFx implements GameFx {
   budget(left: number) {
     const node = $('hud-left');
     if (node) node.textContent = String(Math.max(0, left));
+    this.announcer.budget(Math.max(0, left));
   }
 
   status(sentence: string, tone?: 'ok' | 'bad') {
+    // The visible line changes at once; the live regions get the same words, failures first.
+    if (tone === 'bad') this.announcer.alert(sentence);
+    else this.announcer.say(sentence);
     const line = $('status');
     if (!line) return;
     line.textContent = sentence;
@@ -168,7 +227,7 @@ export class DefaultFx implements GameFx {
     streak.textContent = String(this.streak);
     streak.classList.toggle('hot', this.streak >= 3);
     this.bump('hud-streak');
-    // The status line gets the final numbers once; the HUD count animates without a live region.
+    // The status line gets the final numbers once (and the announcer coalesces them); the HUD count animates without a live region.
     this.status(`Moved ${direction.toLowerCase()} in ${time}. ${at.moves} moves`, 'ok');
     this.toast(`+1 in ${time}`, at);
     this.burst(at, this.streak >= 5 ? 48 : 26);
@@ -183,7 +242,8 @@ export class DefaultFx implements GameFx {
     $('hud-streak')!.textContent = '0';
     $('hud-streak')!.classList.remove('hot');
     if (!this.inFlight) { this.pressed = {}; document.querySelectorAll('#pad button.pressed').forEach((b) => b.classList.remove('pressed')); }
-    const cell = this.cellUnderPiece();
+    // Under reduced motion the shake never runs, so animationend would never clear it: skip it.
+    const cell = reduced() ? null : this.cellUnderPiece();
     cell?.classList.add('shake');
     cell?.addEventListener('animationend', () => cell.classList.remove('shake'), { once: true });
     this.status(sentence, 'bad');

@@ -21,22 +21,28 @@
       <section class="stage" aria-label="Board">
         <div id="board" role="img" aria-label="The board"></div>
         <canvas id="fx"></canvas>
-        <div id="toasts"></div>
+        <!-- Toasts repeat what the live regions in the panel say: hidden from assistive tech to avoid double reading. -->
+        <div id="toasts" aria-hidden="true"></div>
       </section>
 
       <aside class="panel">
         <div class="session">
-          <span class="chip" id="hud-session" role="status">not connected</span>
+          <span class="chip" id="hud-session" role="status" aria-live="polite" aria-atomic="true">not connected</span>
           <span class="who" id="who"></span>
         </div>
-        <!-- The HUD animates; the status line below carries the final numbers to assistive tech. -->
+        <!-- The HUD animates; the two visually hidden live regions below carry the words and the final
+             numbers to assistive tech. They are in the page from load (a live region added later is not
+             reliably announced) and fx.ts only ever replaces their text. #announce is polite and coalesced
+             (at most one update per 1.5 s, the latest state wins); #alert is for failures, said at once. -->
         <section id="hud" class="hud" hidden>
           <div class="stat"><span class="label">Moves</span><span class="value" id="hud-moves">0</span></div>
           <div class="stat"><span class="label">Moves left</span><span class="value" id="hud-left">0</span></div>
           <div class="stat"><span class="label">Streak</span><span class="value" id="hud-streak">0</span></div>
           <div class="stat"><span class="label">Last confirm</span><span class="value" id="hud-time">0.0<small> s</small></span></div>
         </section>
-        <p class="status" id="status" role="status" aria-live="polite"></p>
+        <p class="sr-only" id="announce" role="status" aria-live="polite" aria-atomic="true"></p>
+        <p class="sr-only" id="alert" role="alert" aria-live="assertive" aria-atomic="true"></p>
+        <p class="status" id="status"></p>
         <div id="actions"></div>
         <p class="hint" id="hint" hidden>Arrow keys or the pad move your piece. Each move is confirmed on Starknet in a few seconds; up to six can be on their way at once.</p>
         <details id="logbox">
