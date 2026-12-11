@@ -6,6 +6,8 @@
  */
 
 * { box-sizing: border-box; }
+/* The hidden attribute wins over the display rules below (the HUD and the hint start hidden). */
+[hidden] { display: none !important; }
 html { background: var(--k-bg); }
 body {
   font: 15px/1.5 var(--k-font); color: var(--k-ink); background: var(--k-bg); margin: 0; min-height: 100vh;
@@ -24,7 +26,7 @@ a { color: inherit; }
 .top { grid-area: top; display: flex; justify-content: space-between; align-items: center; gap: 16px; }
 .brand { display: grid; gap: 2px; }
 .icon {
-  flex: none; width: 40px; height: 40px; padding: 0; margin: 0; border-radius: 50%; font-size: 16px; line-height: 1;
+  flex: none; height: 40px; padding: 0 14px; margin: 0; border-radius: 999px; font: 600 13px/1 var(--k-font);
   color: var(--k-mute); background: var(--k-surface); border: 1px solid var(--k-line); cursor: pointer;
 }
 .icon[aria-pressed="true"] { color: var(--k-ink); border-color: var(--k-line-strong); }
@@ -62,11 +64,12 @@ a { color: inherit; }
 #fx { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 #toasts { position: absolute; inset: 0; pointer-events: none; }
 .toast {
-  position: absolute; transform: translate(-50%, -100%); padding: 4px 10px; border-radius: 999px; white-space: nowrap;
+  position: absolute; transform: translate(-50%, -100%); padding: 4px 10px; border-radius: 999px; max-width: min(300px, 90%); text-align: center;
   font: 700 13px/1.4 var(--k-font); font-variant-numeric: tabular-nums; color: var(--k-on-accent); background: var(--k-gradient); box-shadow: var(--k-glow);
   animation: rise 1100ms var(--k-ease) forwards;
 }
 .toast.bad { background: var(--k-danger); color: var(--k-on-danger); box-shadow: none; }
+.toast.note { background: var(--k-surface-2); color: var(--k-ink); box-shadow: none; border: 1px solid var(--k-line-strong); animation-duration: 1600ms; }
 @keyframes rise { 0% { opacity: 0; translate: 0 6px; } 15% { opacity: 1; translate: 0 0; } 70% { opacity: 1; } 100% { opacity: 0; translate: 0 -28px; } }
 
 /* The panel */
@@ -82,7 +85,7 @@ a { color: inherit; }
 .chip.live::before { background: var(--k-ok); animation: breathe 2.4s ease-in-out infinite; }
 @keyframes breathe { 0%, 100% { box-shadow: 0 0 0 0 var(--k-ok-line); } 50% { box-shadow: 0 0 0 6px transparent; } }
 
-.hud { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.hud { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
 .stat { background: var(--k-surface-2); border-radius: var(--k-radius-m); padding: 10px 12px; display: grid; gap: 0; min-width: 0; }
 .stat .label { font-size: 10.5px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--k-mute); }
 .stat .value { font-size: 24px; font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; line-height: 1.25; white-space: nowrap; }
@@ -92,6 +95,10 @@ a { color: inherit; }
 #hud-streak.hot { color: var(--k-accent); }
 #hud-streak.hot::after { content: ' \2726'; font-size: 16px; }
 
+/* The status line: the last outcome in words. Empty until something happens, but keeps its height. */
+.status { font-size: 13.5px; line-height: 1.45; min-height: 1.45em; color: var(--k-mute); }
+.status.ok { color: var(--k-ink); }
+.status.bad { color: var(--k-danger); }
 #actions { display: grid; gap: 12px; justify-items: center; }
 .hint { font-size: 12.5px; color: var(--k-mute); text-align: center; }
 
@@ -109,10 +116,10 @@ button.quiet { border-color: transparent; background: transparent; color: var(--
 button.quiet:hover { color: var(--k-ink); transform: none; }
 #pad { display: grid; grid-template-columns: repeat(3, 64px); grid-template-rows: repeat(3, 56px); gap: 6px; }
 #pad button { padding: 0; border-radius: 12px; font-size: 20px; }
-#pad button:disabled { visibility: hidden; }
+#pad button.blank { visibility: hidden; }
 #pad button.pressed, #pad button:active { background: var(--k-gradient); color: var(--k-on-accent); border-color: transparent; transform: scale(0.96); }
 
-/* The log: a collapsible list of transactions with explorer links. */
+/* The History: a collapsible list of moves and their hashes, linked to the explorer. */
 details { border-top: 1px solid var(--k-line); padding-top: 4px; }
 summary { cursor: pointer; padding: 8px 0; font-size: 13px; font-weight: 600; color: var(--k-mute); list-style: none; display: flex; justify-content: space-between; }
 summary::after { content: '+'; font-weight: 400; }
@@ -129,9 +136,20 @@ details[open] summary::after { content: '\2212'; }
   .panel { position: static; }
   .stage { max-width: none; }
 }
+/* A phone on its side: the board is capped by the viewport's height and the panel sits beside it,
+ * so the piece and the pad are on screen together. */
+@media (max-width: 900px) and (orientation: landscape) {
+  .app { grid-template-columns: minmax(0, 1fr) minmax(240px, 320px); grid-template-areas: 'top top' 'stage panel'; gap: 12px 16px; padding: 12px 16px 24px; }
+  .top { gap: 12px; }
+  .note { display: none; }
+  .stage { max-width: calc(100vh - 88px); justify-self: center; }
+  .panel { padding: 14px; gap: 10px; }
+  #pad { grid-template-rows: repeat(3, 44px); }
+}
 @media (max-width: 480px) {
   .app { padding: 14px 12px 32px; }
   .panel { padding: 16px; }
+  .hud { grid-template-columns: repeat(2, 1fr); }
   .stat .value { font-size: 20px; }
   #pad { grid-template-columns: repeat(3, 72px); grid-template-rows: repeat(3, 56px); }
 }
