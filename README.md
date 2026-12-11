@@ -72,6 +72,18 @@ Open the page, click "Play with Kamui", sign in at the keychain, approve the ses
 
 The client depends on the published SDK, `@starknetfoundation/kamui-sdk` 0.2.0 (on npm since 10 December 2026), with `starknet` 11.12.0 as its peer. The scripts in `scripts/` keep `starknet` 10.8.0: they never import the SDK, and they were verified with that version. Verified on 10 December 2026 against the Kamui `main` branch (keychain and backend at commit `968c348`): one session grant and six sponsored moves on mainnet, 7.2 to 7.5 seconds each.
 
+### Make it yours
+
+The client is three layers, so a studio can restyle it without touching the Kamui integration:
+
+| File | What it is | Change it when |
+|---|---|---|
+| `client/theme.css` | Every colour, size and motion token, with dark, light and `auto` themes. Same names and values as the keychain's `keychain/theme/tokens.css`, so the game and the keychain it opens look like one product. | You want your own palette, type or board size. Most restyles end here. |
+| `client/game.css` | Layout and effects, written against the tokens only. | You want another layout. |
+| `client/fx.ts` | What the player sees happen: the piece sliding with a spring, the trail of visited cells, the burst and the floating "+1 7.2s" on each confirmation, the HUD numbers counting up, the streak (consecutive moves confirmed in under 15 s), short synthesised sounds with a mute switch, haptics on phones. `main.ts` only calls `sent`, `confirmed`, `failed`, `place` and `session`; implement the `GameFx` interface to replace all of it (`QuietFx` is the no-effects version). | You want different feedback, or none. |
+
+`KAMUI_THEME=dark` or `light` pins a theme (default `auto`, the device's setting), `EXPLORER_URL` changes where transaction hashes in the log link to, and every animation stops under the device's reduce-motion setting. No fonts are loaded; Inter is used where installed.
+
 ## 4. Mainnet
 
 The game runs on mainnet from the start; there is no Sepolia step.

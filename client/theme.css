@@ -1,0 +1,103 @@
+/*
+ * Game theme tokens. The one file to edit to restyle the starter.
+ *
+ * Same names and values as the Kamui keychain's tokens (keychain/theme/tokens.css), so a game and
+ * the keychain it opens look like one product: Starknet's Infinite Blue and White Flare as the two
+ * backgrounds, the Nebula gradient as the accent, Inter as the typeface (used where installed: the
+ * page loads no fonts). The :root block is the dark theme; the light block applies for
+ * data-theme="light" and, with data-theme="auto" (the default), on a device set to light. The
+ * server sets data-theme from KAMUI_THEME. game.css and fx.ts read these variables and nothing
+ * else, so a new look is a new set of values here, or a new [data-theme] block.
+ */
+
+:root {
+  color-scheme: dark;
+
+  /* Surfaces and text */
+  --k-bg: #0c0c4f;
+  --k-surface: #131360;
+  --k-surface-2: #1c1c84;
+  --k-ink: #fbfbfb;
+  --k-mute: #a1a1d6;
+  --k-line: rgba(161, 161, 214, 0.22);
+  --k-line-strong: rgba(161, 161, 214, 0.42);
+
+  /* Accent: the Nebula gradient */
+  --k-accent: #ec796b;
+  --k-accent-2: #d672ef;
+  --k-on-accent: #0c0c4f;
+  --k-gradient: linear-gradient(90deg, var(--k-accent), var(--k-accent-2));
+
+  /* Status */
+  --k-ok: #90eac4;
+  --k-ok-bg: rgba(144, 234, 196, 0.10);
+  --k-ok-line: rgba(144, 234, 196, 0.40);
+  --k-warn: #fbf2b1;
+  --k-danger: #ff8a80;
+  --k-danger-bg: rgba(255, 138, 128, 0.12);
+
+  /* Type */
+  --k-font: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --k-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /* Shape and depth */
+  --k-radius-s: 8px;
+  --k-radius-m: 14px;
+  --k-radius-l: 24px;
+  --k-shadow: 0 24px 64px rgba(0, 0, 20, 0.55);
+  --k-glow: 0 10px 30px rgba(236, 121, 107, 0.30);
+
+  /* Motion */
+  --k-dur-fast: 160ms;
+  --k-dur: 260ms;
+  --k-dur-slow: 600ms;
+  --k-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --k-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+
+  /* The board. Cell size and gap set the board's footprint; fx.ts reads them too. */
+  --g-cell: 26px;
+  --g-gap: 3px;
+  --g-cell-bg: #1c1c84;
+  --g-cell-radius: 6px;
+  --g-trail: var(--k-accent-2);          /* recently visited cells fade from this colour */
+  --g-piece: var(--k-gradient);
+  --g-piece-ring: var(--k-accent);
+  --g-ghost: var(--k-ok);                 /* where the pending move is heading */
+  /* Particles for the confirmation burst, read by fx.ts. Comma-separated colours. */
+  --g-burst: #ec796b, #d672ef, #90eac4, #fbfbfb;
+
+  /* Backdrop: a slow Nebula glow behind the page. Set --g-backdrop to none to remove it. */
+  --g-backdrop: radial-gradient(60% 50% at 20% 0%, rgba(214, 114, 239, 0.18), transparent 60%),
+                radial-gradient(50% 40% at 90% 10%, rgba(236, 121, 107, 0.16), transparent 60%);
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+  --k-bg: #fbfbfb; --k-surface: #ffffff; --k-surface-2: #f1f1f8; --k-ink: #0c0c4f; --k-mute: #6985a3;
+  --k-line: #cdcde8; --k-line-strong: #a1a1d6;
+  --k-accent: #3f8cff; --k-accent-2: #1c1c84; --k-on-accent: #fbfbfb;
+  --k-ok: #15803d; --k-ok-bg: rgba(21, 128, 61, 0.08); --k-ok-line: rgba(21, 128, 61, 0.35);
+  --k-danger: #b42318; --k-danger-bg: rgba(180, 35, 24, 0.08);
+  --k-shadow: 0 24px 64px rgba(12, 12, 79, 0.12); --k-glow: 0 10px 30px rgba(63, 140, 255, 0.30);
+  --g-cell-bg: #e6e6f2; --g-trail: #3f8cff; --g-ghost: #15803d;
+  --g-burst: #3f8cff, #1c1c84, #15803d, #ec796b;
+  --g-backdrop: radial-gradient(60% 50% at 20% 0%, rgba(63, 140, 255, 0.14), transparent 60%),
+                radial-gradient(50% 40% at 90% 10%, rgba(236, 121, 107, 0.12), transparent 60%);
+}
+
+/* "auto" on a device set to light: the same values as the light block above. */
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]):not([data-theme="light"]) {
+    color-scheme: light;
+    --k-bg: #fbfbfb; --k-surface: #ffffff; --k-surface-2: #f1f1f8; --k-ink: #0c0c4f; --k-mute: #6985a3;
+    --k-line: #cdcde8; --k-line-strong: #a1a1d6;
+    --k-accent: #3f8cff; --k-accent-2: #1c1c84; --k-on-accent: #fbfbfb;
+    --k-ok: #15803d; --k-ok-bg: rgba(21, 128, 61, 0.08); --k-ok-line: rgba(21, 128, 61, 0.35);
+    --k-danger: #b42318; --k-danger-bg: rgba(180, 35, 24, 0.08);
+    --k-shadow: 0 24px 64px rgba(12, 12, 79, 0.12); --k-glow: 0 10px 30px rgba(63, 140, 255, 0.30);
+    --g-cell-bg: #e6e6f2; --g-trail: #3f8cff; --g-ghost: #15803d;
+    --g-burst: #3f8cff, #1c1c84, #15803d, #ec796b;
+    --g-backdrop: radial-gradient(60% 50% at 20% 0%, rgba(63, 140, 255, 0.14), transparent 60%),
+                  radial-gradient(50% 40% at 90% 10%, rgba(236, 121, 107, 0.12), transparent 60%);
+  }
+}

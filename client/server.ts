@@ -18,6 +18,8 @@ const required = (name: string) => {
 const config = {
   keychainUrl: process.env.KEYCHAIN_URL ?? 'http://localhost:5173',
   rpcUrl: required('RPC_URL'),
+  // Where a transaction hash in the log links to. Voyager mainnet by default.
+  explorerUrl: process.env.EXPLORER_URL ?? 'https://voyager.online/tx/',
   actions: required('ACTIONS_ADDRESS'),
   sponsorUrl: '/api/sponsor',
 };
@@ -34,7 +36,13 @@ if (!build.success) {
   throw new Error('could not bundle main.ts');
 }
 const script = await build.outputs[0]!.text();
-const page = await Bun.file(`${import.meta.dir}/index.html`).text();
+// KAMUI_THEME picks auto (the device's setting, the default), dark or light, as the keychain does.
+const theme = ['auto', 'dark', 'light'].includes(process.env.KAMUI_THEME ?? '') ? process.env.KAMUI_THEME! : 'auto';
+const page = (await Bun.file(`${import.meta.dir}/index.html`).text()).replace('data-theme="auto"', `data-theme="${theme}"`);
+const styles: Record<string, string> = {
+  '/theme.css': await Bun.file(`${import.meta.dir}/theme.css`).text(),
+  '/game.css': await Bun.file(`${import.meta.dir}/game.css`).text(),
+};
 
 Bun.serve({
   port: PORT,
@@ -43,6 +51,7 @@ Bun.serve({
     const url = new URL(request.url);
     if (url.pathname === '/main.js') return new Response(script, { headers: { 'content-type': 'text/javascript' } });
     if (url.pathname === '/config.json') return Response.json(config);
+    if (url.pathname in styles) return new Response(styles[url.pathname], { headers: { 'content-type': 'text/css; charset=utf-8' } });
     if (url.pathname.startsWith('/api/')) {
       return fetch(`${API}${url.pathname.slice(4)}`, {
         method: request.method,

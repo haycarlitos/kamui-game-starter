@@ -1,5 +1,7 @@
 // The game client: connect through the Kamui keychain with the game's reviewed preset, then send
-// each move as a sponsored session call. The session key lives in sessionStorage.
+// each move as a sponsored session call. The session key lives in sessionStorage. Everything the
+// player sees happen (piece, trail, burst, HUD, sounds) is fx.ts; this file is the Kamui and world
+// logic only.
 import { RpcProvider, type Call } from 'starknet';
 import {
   beginConnect,
@@ -11,22 +13,41 @@ import {
   sponsor,
   type Connection,
 } from '@starknetfoundation/kamui-sdk';
+import { DefaultFx, type GameFx, type Position } from './fx';
 
-type Config = { keychainUrl: string; rpcUrl: string; actions: string; sponsorUrl: string };
-type Position = { x: number; y: number; moves: number };
+type Config = { keychainUrl: string; rpcUrl: string; actions: string; sponsorUrl: string; explorerUrl: string };
 
 const BOARD = 16;
 /** The world's Direction enum: the variant index is the single calldata felt. */
 const DIRECTIONS = { Left: 0, Right: 1, Up: 2, Down: 3 } as const;
-const KEYS: Record<string, keyof typeof DIRECTIONS> = { ArrowLeft: 'Left', ArrowRight: 'Right', ArrowUp: 'Up', ArrowDown: 'Down' };
+type Direction = keyof typeof DIRECTIONS;
+const KEYS: Record<string, Direction> = { ArrowLeft: 'Left', ArrowRight: 'Right', ArrowUp: 'Up', ArrowDown: 'Down' };
+const ARROWS: Record<Direction, string> = { Left: '←', Right: '→', Up: '↑', Down: '↓' };
 
 const $ = (id: string) => document.getElementById(id)!;
 const config = (await (await fetch('/config.json')).json()) as Config;
 const provider = new RpcProvider({ nodeUrl: config.rpcUrl });
+const fx: GameFx = new DefaultFx();
 const started = performance.now();
-const log = (text: string) => {
-  $('log').textContent += `${((performance.now() - started) / 1000).toFixed(1).padStart(6)}s  ${text}\n`;
-};
+const short = (hash: string) => `${hash.slice(0, 10)}…${hash.slice(-6)}`;
+
+/** A line in the log; with a hash, the hash links to the explorer. */
+function log(text: string, tx?: string) {
+  const line = document.createElement('div');
+  const time = document.createElement('time');
+  time.textContent = `${((performance.now() - started) / 1000).toFixed(1).padStart(6)}s`;
+  line.append(time, text);
+  if (tx) {
+    const link = document.createElement('a');
+    link.href = `${config.explorerUrl}${tx}`;
+    link.target = '_blank';
+    link.rel = 'noopener';
+    link.textContent = tx;
+    line.append(' ', link);
+  }
+  $('log').append(line);
+  line.scrollIntoView({ block: 'nearest' });
+}
 
 async function position(player: string): Promise<Position> {
   // position(player) returns the Position model: player, x, y, moves.
@@ -34,16 +55,11 @@ async function position(player: string): Promise<Position> {
   return { x: Number(BigInt(x!)), y: Number(BigInt(y!)), moves: Number(BigInt(moves!)) };
 }
 
-function drawBoard(at: Position) {
-  const board = $('board');
-  board.hidden = false;
-  board.replaceChildren(
-    ...Array.from({ length: BOARD * BOARD }, (_, i) => {
-      const cell = document.createElement('div');
-      if (i % BOARD === at.x && Math.floor(i / BOARD) === at.y) cell.className = 'me';
-      return cell;
-    }),
-  );
+/** Where a move lands if the world accepts it; the world clamps at the edges the same way. */
+function target(from: Position, direction: Direction): Position {
+  const dx = direction === 'Left' ? -1 : direction === 'Right' ? 1 : 0;
+  const dy = direction === 'Up' ? -1 : direction === 'Down' ? 1 : 0;
+  return { x: Math.min(BOARD - 1, Math.max(0, from.x + dx)), y: Math.min(BOARD - 1, Math.max(0, from.y + dy)), moves: from.moves };
 }
 
 function connect() {
@@ -66,21 +82,25 @@ function connect() {
 }
 
 let busy = false;
-async function move(connection: Connection, direction: keyof typeof DIRECTIONS) {
+let here: Position = { x: 0, y: 0, moves: 0 };
+async function move(connection: Connection, direction: Direction) {
   if (busy) return;
   busy = true;
   try {
     const call: Call = { contractAddress: config.actions, entrypoint: 'move', calldata: [String(DIRECTIONS[direction])] };
     const prepared = await sessionCall(connection, [call], provider);
     if (!prepared) throw new Error('the session has used all its moves; connect again');
+    fx.sent(direction, here, target(here, direction));
     const start = performance.now();
     const transaction = await sponsor(config.sponsorUrl, prepared.call);
-    log(`${direction}: sent ${transaction}`);
+    log(`${direction}: sent`, transaction);
     await provider.waitForTransaction(transaction);
-    const at = await position(connection.account);
-    drawBoard(at);
-    log(`${direction}: confirmed after ${((performance.now() - start) / 1000).toFixed(1)} s, now at (${at.x}, ${at.y}), ${at.moves} moves`);
+    const seconds = (performance.now() - start) / 1000;
+    here = await position(connection.account);
+    fx.confirmed({ direction, tx: transaction, seconds, at: here });
+    log(`${direction}: confirmed after ${seconds.toFixed(1)} s, now at (${here.x}, ${here.y}), ${here.moves} moves`);
   } catch (error) {
+    fx.failed((error as Error).message);
     log(`${direction}: ${(error as Error).message}`);
   } finally {
     busy = false;
@@ -92,24 +112,32 @@ async function ready(connection: Connection) {
   if (!(await isConnectionAlive(connection, provider))) {
     log('the session no longer exists on the account (it ends when owners change, or when it expires)');
     forgetConnection(sessionStorage);
+    fx.session('ended');
     connectButton();
     return;
   }
-  const at = await position(connection.account);
-  drawBoard(at);
-  log(`session is live; you are at (${at.x}, ${at.y}) after ${at.moves} moves`);
+  fx.mount($('board'), BOARD);
+  here = await position(connection.account);
+  fx.place(here);
+  fx.session('live');
+  log(`session is live; you are at (${here.x}, ${here.y}) after ${here.moves} moves`);
 
   const pad = document.createElement('div');
   pad.id = 'pad';
-  const key = (label: string, direction?: keyof typeof DIRECTIONS) => {
+  const key = (direction?: Direction) => {
     const node = document.createElement('button');
-    node.textContent = label;
-    if (direction) node.onclick = () => void move(connection, direction);
-    else node.disabled = true;
+    node.type = 'button';
+    if (direction) {
+      node.textContent = ARROWS[direction];
+      node.dataset.direction = direction;
+      node.setAttribute('aria-label', direction);
+      node.onclick = () => void move(connection, direction);
+    } else node.disabled = true;
     return node;
   };
-  pad.append(key(''), key('Up', 'Up'), key(''), key('Left', 'Left'), key(''), key('Right', 'Right'), key(''), key('Down', 'Down'), key(''));
+  pad.append(key(), key('Up'), key(), key('Left'), key(), key('Right'), key(), key('Down'), key());
   const leave = document.createElement('button');
+  leave.type = 'button';
   leave.textContent = 'Disconnect';
   leave.onclick = () => {
     forgetConnection(sessionStorage);
@@ -126,6 +154,8 @@ async function ready(connection: Connection) {
 
 function connectButton() {
   const node = document.createElement('button');
+  node.type = 'button';
+  node.className = 'primary';
   node.textContent = 'Play with Kamui';
   node.onclick = connect;
   $('actions').replaceChildren(node);
