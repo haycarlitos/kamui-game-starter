@@ -10,7 +10,7 @@ import {
   sessionCall,
   sponsor,
   type Connection,
-} from '@kamui/sdk';
+} from '@starknetfoundation/kamui-sdk';
 
 type Config = { keychainUrl: string; rpcUrl: string; actions: string; sponsorUrl: string };
 type Position = { x: number; y: number; moves: number };

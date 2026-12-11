@@ -64,14 +64,13 @@ Give the game its own budget so `/sponsor` pays for moves and nothing else: in t
 ```sh
 cd client
 cp .env.example .env               # RPC_URL, ACTIONS_ADDRESS, KEYCHAIN_URL, API_URL, and the sponsor credentials
-bun install                        # @kamui/sdk comes from ../../kamui/sdk until it is on npm: build it first
-(cd ../../kamui/sdk && bun run build)   # bun install happened in section 2
+bun install                        # @starknetfoundation/kamui-sdk 0.2.0 and starknet 11.12.0 from npm
 bun run start                      # http://localhost:5177
 ```
 
 Open the page, click "Play with Kamui", sign in at the keychain, approve the session. The approval names the game and the one function it may call. Back on the page, the arrow keys or the buttons move your piece; the log shows each transaction hash and how long it took to confirm.
 
-Until the SDK is published, the client's `package.json` points at a sibling checkout of the Kamui repository (`file:../../kamui/sdk`); the quickstart in the Kamui docs describes the same workaround with `npm pack`. Once `@kamui/sdk` is on npm, replace the `file:` dependency with the version.
+The client depends on the published SDK, `@starknetfoundation/kamui-sdk` 0.2.0 (on npm since 10 December 2026), with `starknet` 11.12.0 as its peer. The scripts in `scripts/` keep `starknet` 10.8.0: they never import the SDK, and they were verified with that version. Verified on 10 December 2026 against the Kamui `main` branch (keychain and backend at commit `968c348`): one session grant and six sponsored moves on mainnet, 7.2 to 7.5 seconds each.
 
 ## 4. Mainnet
 
