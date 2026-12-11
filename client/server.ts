@@ -25,6 +25,20 @@ const config = {
 };
 if (!/^0x[0-9a-fA-F]{1,64}$/.test(config.actions)) throw new Error('ACTIONS_ADDRESS is not a hex address');
 
+// The sponsor pays only for calls to the contract named in the game's preset. A preset that names
+// another deployment refuses every move for every player (CALL_NOT_SPONSORED), so check it here.
+const presetPath = process.env.PRESET_FILE ?? `${import.meta.dir}/../preset.json`;
+const preset = (await Bun.file(presetPath).json().catch(() => {
+  throw new Error(`could not read the game's preset at ${presetPath} (set PRESET_FILE if it lives elsewhere)`);
+})) as { chains?: Record<string, { contracts?: { address: string }[] }> };
+const presetAddresses = Object.values(preset.chains ?? {}).flatMap((chain) => chain.contracts ?? []).map((contract) => contract.address);
+if (!presetAddresses.some((address) => BigInt(address) === BigInt(config.actions))) {
+  throw new Error(
+    `ACTIONS_ADDRESS is ${config.actions} but ${presetPath} names ${presetAddresses.join(', ') || 'no contract'}: ` +
+      'the sponsor would refuse every move. Put the deployed actions address in preset.json (and in the folder the backend reads with PRESETS_DIR), or point ACTIONS_ADDRESS at the deployment the preset names.',
+  );
+}
+
 const sponsorToken = process.env.SPONSOR_SERVER_TOKEN || undefined;
 const sponsorAppKey = process.env.SPONSOR_APP_KEY || undefined;
 if (sponsorAppKey && !/^[A-Za-z0-9_-]{16,64}$/.test(sponsorAppKey)) throw new Error('SPONSOR_APP_KEY is malformed');

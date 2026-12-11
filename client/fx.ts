@@ -15,8 +15,14 @@ export interface GameFx {
   sent(direction: string, from: Position, to: Position): void;
   /** The chain confirmed the move. */
   confirmed(outcome: Outcome): void;
-  /** The move did not happen. */
-  failed(message: string): void;
+  /** The move did not happen. `sentence` is what the player reads (explain.ts). */
+  failed(sentence: string): void;
+  /** Nothing was sent and nothing failed: the cap, an edge, a retry. Said, not punished. */
+  notice(sentence: string): void;
+  /** The status line in the panel: the last outcome in words. A live region for assistive tech. */
+  status(sentence: string, tone?: 'ok' | 'bad'): void;
+  /** Moves left in the session, for the HUD. */
+  budget(left: number): void;
   /** Session chip: live, ended, or a message. */
   session(state: 'live' | 'ended' | 'none' | 'preview', text?: string): void;
 }
@@ -98,9 +104,15 @@ export class DefaultFx implements GameFx {
     addEventListener('resize', () => { if (!this.piece.hidden) this.moveTo(this.lastAt, false); });
     const sound = $('sound') as HTMLButtonElement | null;
     if (sound) {
+      const show = (on: boolean) => {
+        sound.setAttribute('aria-pressed', String(on));
+        sound.setAttribute('aria-label', on ? 'Sound on' : 'Sound off');
+        sound.title = on ? 'Sound on' : 'Sound off';
+        sound.innerHTML = `&#9835; <span>${on ? 'On' : 'Off'}</span>`;
+      };
       sound.hidden = false;
-      sound.setAttribute('aria-pressed', String(this.blips.enabled));
-      sound.onclick = () => sound.setAttribute('aria-pressed', String(this.blips.toggle()));
+      show(this.blips.enabled);
+      sound.onclick = () => show(this.blips.toggle());
     }
   }
 
@@ -111,8 +123,25 @@ export class DefaultFx implements GameFx {
     this.moveTo(at, false);
     this.shown.moves = at.moves;
     $('hud-moves')!.textContent = String(at.moves);
-    $('hud-time')!.innerHTML = '0.0<small>s</small>';
+    $('hud-time')!.innerHTML = '0.0<small> s</small>';
     $('hud-streak')!.textContent = '0';
+  }
+
+  budget(left: number) {
+    const node = $('hud-left');
+    if (node) node.textContent = String(Math.max(0, left));
+  }
+
+  status(sentence: string, tone?: 'ok' | 'bad') {
+    const line = $('status');
+    if (!line) return;
+    line.textContent = sentence;
+    line.className = `status${tone ? ` ${tone}` : ''}`;
+  }
+
+  notice(sentence: string) {
+    this.status(sentence);
+    this.toast(sentence, this.lastAt, 'note');
   }
 
   sent(direction: string, from: Position, to: Position) {
@@ -132,19 +161,22 @@ export class DefaultFx implements GameFx {
     this.streak = seconds <= STREAK_SECONDS ? this.streak + 1 : 1;
     this.moveTo(at, true);
     this.count('hud-moves', at.moves);
-    $('hud-time')!.innerHTML = `${seconds.toFixed(1)}<small>s</small>`;
+    const time = `${seconds.toFixed(1)} s`;
+    $('hud-time')!.innerHTML = `${seconds.toFixed(1)}<small> s</small>`;
     this.bump('hud-time');
     const streak = $('hud-streak')!;
     streak.textContent = String(this.streak);
     streak.classList.toggle('hot', this.streak >= 3);
     this.bump('hud-streak');
-    this.toast(`+1  ${seconds.toFixed(1)}s`, at);
+    // The status line gets the final numbers once; the HUD count animates without a live region.
+    this.status(`Moved ${direction.toLowerCase()} in ${time}. ${at.moves} moves`, 'ok');
+    this.toast(`+1 in ${time}`, at);
     this.burst(at, this.streak >= 5 ? 48 : 26);
     this.blips.confirmed(this.streak);
     navigator.vibrate?.(this.streak >= 3 ? [12, 40, 12] : 12);
   }
 
-  failed(message: string) {
+  failed(sentence: string) {
     this.inFlight = Math.max(0, this.inFlight - 1);
     if (!this.inFlight) { this.clearGhost(); this.piece.classList.remove('pending'); }
     this.streak = 0;
@@ -154,7 +186,8 @@ export class DefaultFx implements GameFx {
     const cell = this.cellUnderPiece();
     cell?.classList.add('shake');
     cell?.addEventListener('animationend', () => cell.classList.remove('shake'), { once: true });
-    this.toast(message.length > 40 ? 'not this time' : message, this.lastAt, true);
+    this.status(sentence, 'bad');
+    this.toast(sentence, this.lastAt, 'bad');
     this.blips.failed();
     navigator.vibrate?.(40);
   }
@@ -245,14 +278,16 @@ export class DefaultFx implements GameFx {
     return { x: this.board.offsetLeft + cell.offsetLeft + cell.offsetWidth / 2, y: this.board.offsetTop + cell.offsetTop + cell.offsetHeight / 2 };
   }
 
-  private toast(text: string, at: Position, bad = false) {
+  private toast(text: string, at: Position, tone?: 'bad' | 'note') {
     const host = $('toasts');
     if (!host) return;
     const { x, y } = this.pieceCenter(at);
     const node = document.createElement('div');
-    node.className = `toast${bad ? ' bad' : ''}`;
+    node.className = `toast${tone ? ` ${tone}` : ''}`;
     node.textContent = text;
-    node.style.left = `${x}px`;
+    // A sentence over a piece near the edge stays inside the stage.
+    const width = this.stage.clientWidth;
+    node.style.left = `${Math.min(Math.max(x, width * 0.2), width * 0.8)}px`;
     node.style.top = `${y - 18}px`;
     host.append(node);
     node.addEventListener('animationend', () => node.remove(), { once: true });
@@ -300,10 +335,10 @@ export class DefaultFx implements GameFx {
   }
 }
 
-/** No effects at all: the board and the HUD still update, nothing moves or sounds. */
+/** No effects at all: the board, the HUD and the status line still update, nothing moves or sounds. */
 export class QuietFx extends DefaultFx {
   override confirmed(outcome: Outcome) {
     this.place(outcome.at);
-    this.session('live');
+    this.status(`Moved ${outcome.direction.toLowerCase()} in ${outcome.seconds.toFixed(1)} s. ${outcome.at.moves} moves`, 'ok');
   }
 }
