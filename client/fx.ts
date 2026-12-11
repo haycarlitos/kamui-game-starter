@@ -7,7 +7,7 @@ export type Position = { x: number; y: number; moves: number };
 export type Outcome = { direction: string; tx: string; seconds: number; at: Position };
 
 export interface GameFx {
-  /** The board is on the page: build the piece and the overlays. */
+  /** The board is on the page: build the cells and the overlays. Idle until place() is called. */
   mount(board: HTMLElement, size: number): void;
   /** The piece is here, with no fanfare (page load, reconnect). */
   place(at: Position): void;
@@ -18,12 +18,11 @@ export interface GameFx {
   /** The move did not happen. */
   failed(message: string): void;
   /** Session chip: live, ended, or a message. */
-  session(state: 'live' | 'ended' | 'none', text?: string): void;
+  session(state: 'live' | 'ended' | 'none' | 'preview', text?: string): void;
 }
 
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const $ = (id: string) => document.getElementById(id);
-const px = (name: string, from: Element) => parseFloat(getComputedStyle(from).getPropertyValue(name)) || 0;
 /** Consecutive confirmations faster than this keep the streak alive. */
 const STREAK_SECONDS = 15;
 const TRAIL = 10;
@@ -69,7 +68,10 @@ export class DefaultFx implements GameFx {
   private size = 16;
   private cells: HTMLElement[] = [];
   private trail: number[] = [];
-  private ghost: HTMLElement | null = null;
+  private ghosts: HTMLElement[] = [];
+  private inFlight = 0;
+  /** Moves in flight per direction, so a pad key stays lit while any move of its kind is pending. */
+  private pressed: Record<string, number> = {};
   private streak = 0;
   private shown = { moves: 0 };
   private blips = new Blips();
@@ -89,19 +91,23 @@ export class DefaultFx implements GameFx {
     board.replaceChildren(...this.cells);
     this.piece = document.createElement('div');
     this.piece.id = 'piece';
+    this.piece.hidden = true;
     board.append(this.piece);
+    board.classList.add('idle');
     this.canvas = $('fx') as HTMLCanvasElement;
+    addEventListener('resize', () => { if (!this.piece.hidden) this.moveTo(this.lastAt, false); });
     const sound = $('sound') as HTMLButtonElement | null;
     if (sound) {
       sound.hidden = false;
       sound.setAttribute('aria-pressed', String(this.blips.enabled));
       sound.onclick = () => sound.setAttribute('aria-pressed', String(this.blips.toggle()));
     }
-    $('hud')!.hidden = false;
-    board.hidden = false;
   }
 
   place(at: Position) {
+    this.board.classList.remove('idle');
+    this.piece.hidden = false;
+    $('hud')!.hidden = false;
     this.moveTo(at, false);
     this.shown.moves = at.moves;
     $('hud-moves')!.textContent = String(at.moves);
@@ -110,18 +116,19 @@ export class DefaultFx implements GameFx {
   }
 
   sent(direction: string, from: Position, to: Position) {
-    this.clearGhost();
-    this.ghost = this.cells[to.y * this.size + to.x] ?? null;
-    if (this.ghost && (to.x !== from.x || to.y !== from.y)) this.ghost.classList.add('ghost');
+    const ghost = this.cells[to.y * this.size + to.x];
+    if (ghost && (to.x !== from.x || to.y !== from.y)) { ghost.classList.add('ghost'); this.ghosts.push(ghost); }
+    this.inFlight++;
     this.piece.classList.add('pending');
     this.press(direction, true);
     this.blips.sent();
   }
 
   confirmed({ direction, seconds, at }: Outcome) {
-    this.clearGhost();
+    this.clearGhost(at);
+    this.inFlight = Math.max(0, this.inFlight - 1);
     this.press(direction, false);
-    this.piece.classList.remove('pending');
+    if (!this.inFlight) this.piece.classList.remove('pending');
     this.streak = seconds <= STREAK_SECONDS ? this.streak + 1 : 1;
     this.moveTo(at, true);
     this.count('hud-moves', at.moves);
@@ -138,12 +145,12 @@ export class DefaultFx implements GameFx {
   }
 
   failed(message: string) {
-    this.clearGhost();
-    this.piece.classList.remove('pending');
+    this.inFlight = Math.max(0, this.inFlight - 1);
+    if (!this.inFlight) { this.clearGhost(); this.piece.classList.remove('pending'); }
     this.streak = 0;
     $('hud-streak')!.textContent = '0';
     $('hud-streak')!.classList.remove('hot');
-    document.querySelectorAll('#pad button.pressed').forEach((b) => b.classList.remove('pressed'));
+    if (!this.inFlight) { this.pressed = {}; document.querySelectorAll('#pad button.pressed').forEach((b) => b.classList.remove('pressed')); }
     const cell = this.cellUnderPiece();
     cell?.classList.add('shake');
     cell?.addEventListener('animationend', () => cell.classList.remove('shake'), { once: true });
@@ -152,17 +159,16 @@ export class DefaultFx implements GameFx {
     navigator.vibrate?.(40);
   }
 
-  session(state: 'live' | 'ended' | 'none', text?: string) {
+  session(state: 'live' | 'ended' | 'none' | 'preview', text?: string) {
     const chip = $('hud-session')!;
-    chip.className = `value chip${state === 'live' ? ' live' : ''}`;
-    chip.textContent = text ?? (state === 'live' ? 'live' : state === 'ended' ? 'ended' : 'none');
+    chip.className = `chip${state === 'live' || state === 'preview' ? ' live' : ''}`;
+    chip.textContent = text ?? { live: 'session live', ended: 'session ended', none: 'not connected', preview: 'preview, nothing on chain' }[state];
   }
 
   /* internals */
 
   private lastAt: Position = { x: 0, y: 0, moves: 0 };
 
-  private step() { return px('--g-cell', this.board) + px('--g-gap', this.board); }
 
   private moveTo(at: Position, celebrate: boolean) {
     const index = at.y * this.size + at.x;
@@ -181,8 +187,10 @@ export class DefaultFx implements GameFx {
       }
     }
     this.lastAt = at;
-    const s = this.step();
-    this.piece.style.transform = `translate(${at.x * s}px, ${at.y * s}px)`;
+    const cell = this.cells[index]!;
+    this.piece.style.width = `${cell.offsetWidth}px`;
+    this.piece.style.height = `${cell.offsetHeight}px`;
+    this.piece.style.transform = `translate(${cell.offsetLeft}px, ${cell.offsetTop}px)`;
     if (celebrate && !reduced()) {
       this.piece.classList.remove('land');
       void this.piece.offsetWidth;
@@ -192,11 +200,19 @@ export class DefaultFx implements GameFx {
 
   private cellUnderPiece() { return this.cells[this.lastAt.y * this.size + this.lastAt.x] ?? null; }
 
-  private clearGhost() { this.ghost?.classList.remove('ghost'); this.ghost = null; }
+  /** Drops the ghost of a confirmed position (or every ghost). Confirmations arrive in order. */
+  private clearGhost(at?: Position) {
+    if (!at) { this.ghosts.forEach((g) => g.classList.remove('ghost')); this.ghosts = []; return; }
+    const cell = this.cells[at.y * this.size + at.x];
+    const i = this.ghosts.indexOf(cell!);
+    const gone = i >= 0 ? this.ghosts.splice(0, i + 1) : this.ghosts.splice(0, 1);
+    gone.forEach((g) => g.classList.remove('ghost'));
+  }
 
   private press(direction: string, down: boolean) {
+    this.pressed[direction] = Math.max(0, (this.pressed[direction] ?? 0) + (down ? 1 : -1));
     const button = document.querySelector<HTMLButtonElement>(`#pad button[data-direction="${direction}"]`);
-    button?.classList.toggle('pressed', down);
+    button?.classList.toggle('pressed', this.pressed[direction]! > 0);
   }
 
   private bump(id: string) {
@@ -225,10 +241,8 @@ export class DefaultFx implements GameFx {
   }
 
   private pieceCenter(at: Position) {
-    const s = this.step();
-    const cell = px('--g-cell', this.board);
-    const pad = this.piece.offsetLeft;
-    return { x: this.board.offsetLeft + pad + at.x * s + cell / 2, y: this.board.offsetTop + pad + at.y * s + cell / 2 };
+    const cell = this.cells[at.y * this.size + at.x]!;
+    return { x: this.board.offsetLeft + cell.offsetLeft + cell.offsetWidth / 2, y: this.board.offsetTop + cell.offsetTop + cell.offsetHeight / 2 };
   }
 
   private toast(text: string, at: Position, bad = false) {

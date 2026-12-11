@@ -81,30 +81,51 @@ function connect() {
   );
 }
 
-let busy = false;
+/** Where the piece is on chain, and where it will be once every move in flight lands. */
 let here: Position = { x: 0, y: 0, moves: 0 };
-async function move(connection: Connection, direction: Direction) {
-  if (busy) return;
-  busy = true;
-  try {
-    const call: Call = { contractAddress: config.actions, entrypoint: 'move', calldata: [String(DIRECTIONS[direction])] };
-    const prepared = await sessionCall(connection, [call], provider);
-    if (!prepared) throw new Error('the session has used all its moves; connect again');
-    fx.sent(direction, here, target(here, direction));
+let ahead: Position = here;
+let inFlight = 0;
+const MAX_IN_FLIGHT = 6;
+/** Session nonces are handed out one at a time (sessionCall remembers the next one), so moves are
+ * prepared in order; sending and waiting for them overlaps, which is what makes rapid keys feel
+ * instant: each key is its own transaction, confirmed about seven seconds later, in order. */
+let preparing: Promise<unknown> = Promise.resolve();
+let confirming: Promise<unknown> = Promise.resolve();
+
+function move(connection: Connection, direction: Direction) {
+  if (inFlight >= MAX_IN_FLIGHT) { fx.failed('wait for a move to land'); return; }
+  inFlight++;
+  const from = ahead;
+  ahead = target(ahead, direction);
+  fx.sent(direction, from, ahead);
+  const call: Call = { contractAddress: config.actions, entrypoint: 'move', calldata: [String(DIRECTIONS[direction])] };
+  const prepared = preparing.then(() => sessionCall(connection, [call], provider));
+  preparing = prepared.catch(() => undefined);
+  const landed = (async () => {
+    const ready = await prepared;
+    if (!ready) throw new Error('the session has used all its moves; connect again');
     const start = performance.now();
-    const transaction = await sponsor(config.sponsorUrl, prepared.call);
+    const transaction = await sponsor(config.sponsorUrl, ready.call);
     log(`${direction}: sent`, transaction);
     await provider.waitForTransaction(transaction);
-    const seconds = (performance.now() - start) / 1000;
-    here = await position(connection.account);
-    fx.confirmed({ direction, tx: transaction, seconds, at: here });
-    log(`${direction}: confirmed after ${seconds.toFixed(1)} s, now at (${here.x}, ${here.y}), ${here.moves} moves`);
-  } catch (error) {
-    fx.failed((error as Error).message);
-    log(`${direction}: ${(error as Error).message}`);
-  } finally {
-    busy = false;
-  }
+    return { transaction, seconds: (performance.now() - start) / 1000 };
+  })();
+  // Confirmations are reported in the order the keys were pressed, whatever order they land in.
+  confirming = confirming.then(async () => {
+    try {
+      const { transaction, seconds } = await landed;
+      here = await position(connection.account);
+      fx.confirmed({ direction, tx: transaction, seconds, at: here });
+      log(`${direction}: confirmed after ${seconds.toFixed(1)} s, now at (${here.x}, ${here.y}), ${here.moves} moves`);
+    } catch (error) {
+      fx.failed((error as Error).message);
+      log(`${direction}: ${(error as Error).message}`);
+      ahead = here;
+    } finally {
+      inFlight--;
+      if (!inFlight) ahead = here;
+    }
+  });
 }
 
 async function ready(connection: Connection) {
@@ -116,10 +137,10 @@ async function ready(connection: Connection) {
     connectButton();
     return;
   }
-  fx.mount($('board'), BOARD);
-  here = await position(connection.account);
+  here = ahead = await position(connection.account);
   fx.place(here);
   fx.session('live');
+  $('hint').hidden = false;
   log(`session is live; you are at (${here.x}, ${here.y}) after ${here.moves} moves`);
 
   const pad = document.createElement('div');
@@ -138,6 +159,7 @@ async function ready(connection: Connection) {
   pad.append(key(), key('Up'), key(), key('Left'), key(), key('Right'), key(), key('Down'), key());
   const leave = document.createElement('button');
   leave.type = 'button';
+  leave.className = 'quiet';
   leave.textContent = 'Disconnect';
   leave.onclick = () => {
     forgetConnection(sessionStorage);
@@ -161,7 +183,35 @@ function connectButton() {
   $('actions').replaceChildren(node);
 }
 
-try {
+fx.mount($('board'), BOARD);
+
+/** ?preview: the page with a piece and the pad, nothing on chain. For restyling without a session. */
+if (new URLSearchParams(location.search).has('preview')) {
+  here = ahead = { x: 5, y: 7, moves: 128 };
+  fx.place(here);
+  fx.session('preview');
+  $('who').textContent = 'preview';
+  $('hint').hidden = false;
+  const pad = document.createElement('div');
+  pad.id = 'pad';
+  const pretend = (direction: Direction) => {
+    const from = ahead;
+    ahead = target(ahead, direction);
+    fx.sent(direction, from, ahead);
+    const to = ahead;
+    setTimeout(() => { here = { ...to, moves: here.moves + 1 }; fx.confirmed({ direction, tx: '0x0', seconds: 6.5 + Math.random(), at: here }); }, 900 + Math.random() * 600);
+  };
+  const key = (direction?: Direction) => {
+    const node = document.createElement('button');
+    node.type = 'button';
+    if (direction) { node.textContent = ARROWS[direction]; node.dataset.direction = direction; node.onclick = () => pretend(direction); } else node.disabled = true;
+    return node;
+  };
+  pad.append(key(), key('Up'), key(), key('Left'), key(), key('Right'), key(), key('Down'), key());
+  $('actions').replaceChildren(pad);
+  window.addEventListener('keydown', (event) => { const d = KEYS[event.key]; if (d) { event.preventDefault(); pretend(d); } });
+  log('preview: moves are pretend, nothing is sent');
+} else try {
   // The keychain answers in the URL fragment.
   const fresh = finishConnect(location.hash, sessionStorage);
   if (fresh) {

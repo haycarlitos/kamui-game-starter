@@ -54,9 +54,9 @@
   --k-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
   --k-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
 
-  /* The board. Cell size and gap set the board's footprint; fx.ts reads them too. */
-  --g-cell: 26px;
-  --g-gap: 3px;
+  /* The board. It fills its column; gap and padding scale with the viewport. */
+  --g-gap: clamp(2px, 0.5vw, 4px);
+  --g-pad: clamp(8px, 1.6vw, 14px);
   --g-cell-bg: #1c1c84;
   --g-cell-radius: 6px;
   --g-trail: var(--k-accent-2);          /* recently visited cells fade from this colour */

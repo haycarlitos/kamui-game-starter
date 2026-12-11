@@ -82,6 +82,8 @@ The client is three layers, so a studio can restyle it without touching the Kamu
 | `client/game.css` | Layout and effects, written against the tokens only. | You want another layout. |
 | `client/fx.ts` | What the player sees happen: the piece sliding with a spring, the trail of visited cells, the burst and the floating "+1 7.2s" on each confirmation, the HUD numbers counting up, the streak (consecutive moves confirmed in under 15 s), short synthesised sounds with a mute switch, haptics on phones. `main.ts` only calls `sent`, `confirmed`, `failed`, `place` and `session`; implement the `GameFx` interface to replace all of it (`QuietFx` is the no-effects version). | You want different feedback, or none. |
 
+Open `http://localhost:5177/?preview` to work on the look without a session: the board, a piece and the pad are there, moves are pretend and nothing is sent. Keys are not blocked while a move is in flight: each key press is its own transaction, prepared in order (session nonces are handed out one at a time) and confirmed about seven seconds later, so a player can press five arrows in a second and watch them land one by one.
+
 `KAMUI_THEME=dark` or `light` pins a theme (default `auto`, the device's setting), `EXPLORER_URL` changes where transaction hashes in the log link to, and every animation stops under the device's reduce-motion setting. No fonts are loaded; Inter is used where installed.
 
 ## 4. Mainnet

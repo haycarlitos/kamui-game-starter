@@ -2,38 +2,45 @@
 <html lang="en" data-theme="auto">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Kamui game starter</title>
     <!-- theme.css holds every colour, size and motion token; game.css the layout and effects. -->
     <link rel="stylesheet" href="/theme.css" />
     <link rel="stylesheet" href="/game.css" />
   </head>
   <body>
-    <main>
+    <main class="app">
       <header class="top">
-        <div>
+        <div class="brand">
           <h1>Kamui game starter</h1>
-          <p class="note">A 16 by 16 board on Starknet. Sign in once with Kamui; each move is then a transaction signed by a session key and paid by the game, with nothing to confirm.</p>
+          <p class="note">A 16 by 16 board on Starknet. Sign in once; every move after that is a session transaction the game pays for.</p>
         </div>
         <button id="sound" class="icon" type="button" title="Sound" aria-label="Sound" aria-pressed="true" hidden>&#9835;</button>
       </header>
-      <section id="hud" class="hud" hidden aria-live="polite">
-        <div class="stat"><span class="label">Moves on chain</span><span class="value" id="hud-moves">0</span></div>
-        <div class="stat"><span class="label">Streak</span><span class="value" id="hud-streak">0</span></div>
-        <div class="stat"><span class="label">Last confirm</span><span class="value" id="hud-time">0.0<small>s</small></span></div>
-        <div class="stat"><span class="label">Session</span><span class="value chip" id="hud-session">none</span></div>
-      </section>
-      <p id="who"></p>
-      <div class="stage">
-        <div id="board" hidden role="img" aria-label="The board"></div>
+
+      <section class="stage" aria-label="Board">
+        <div id="board" role="img" aria-label="The board"></div>
         <canvas id="fx"></canvas>
         <div id="toasts"></div>
-      </div>
-      <div id="actions"></div>
-      <details id="logbox">
-        <summary>Transaction log</summary>
-        <div id="log"></div>
-      </details>
+      </section>
+
+      <aside class="panel">
+        <div class="session">
+          <span class="chip" id="hud-session">not connected</span>
+          <span class="who" id="who"></span>
+        </div>
+        <section id="hud" class="hud" hidden aria-live="polite">
+          <div class="stat"><span class="label">Moves</span><span class="value" id="hud-moves">0</span></div>
+          <div class="stat"><span class="label">Streak</span><span class="value" id="hud-streak">0</span></div>
+          <div class="stat"><span class="label">Confirm</span><span class="value" id="hud-time">0.0<small>s</small></span></div>
+        </section>
+        <div id="actions"></div>
+        <p class="hint" id="hint" hidden>Arrow keys move. Press them as fast as you like: each key is its own transaction, confirmed in about seven seconds.</p>
+        <details id="logbox">
+          <summary>Transaction log</summary>
+          <div id="log"></div>
+        </details>
+      </aside>
     </main>
     <script type="module" src="/main.js"></script>
   </body>
