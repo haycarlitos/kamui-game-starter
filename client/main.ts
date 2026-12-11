@@ -1,7 +1,8 @@
 // The game client: connect through the Kamui keychain with the game's reviewed preset, then send
-// each move as a sponsored session call. The session key lives in sessionStorage. Everything the
-// player sees happen (piece, trail, burst, HUD, sounds) is fx.ts; this file is the Kamui and world
-// logic only.
+// each move as a sponsored session call. The session key lives in localStorage, checked against
+// the account at every load. Everything the player sees happen (piece, trail, burst, HUD, status
+// line, sounds) is fx.ts; the sentences for what went wrong are explain.ts; this file is the
+// Kamui and world logic only.
 import { RpcProvider, type Call } from 'starknet';
 import {
   beginConnect,
@@ -13,6 +14,7 @@ import {
   sponsor,
   type Connection,
 } from '@starknetfoundation/kamui-sdk';
+import { EXHAUSTED, explain, explainKeychain } from './explain';
 import { DefaultFx, type GameFx, type Position } from './fx';
 
 type Config = { keychainUrl: string; rpcUrl: string; actions: string; sponsorUrl: string; explorerUrl: string };
@@ -23,30 +25,55 @@ const DIRECTIONS = { Left: 0, Right: 1, Up: 2, Down: 3 } as const;
 type Direction = keyof typeof DIRECTIONS;
 const KEYS: Record<string, Direction> = { ArrowLeft: 'Left', ArrowRight: 'Right', ArrowUp: 'Up', ArrowDown: 'Down' };
 const ARROWS: Record<Direction, string> = { Left: '←', Right: '→', Up: '↑', Down: '↓' };
+const MAX_IN_FLIGHT = 6;
+/** Where the connection and the pending request are kept: it survives closing the tab. */
+const store = localStorage;
 
 const $ = (id: string) => document.getElementById(id)!;
-const config = (await (await fetch('/config.json')).json()) as Config;
-const provider = new RpcProvider({ nodeUrl: config.rpcUrl });
 const fx: GameFx = new DefaultFx();
+const config = await fetch('/config.json')
+  .then((response) => (response.ok ? (response.json() as Promise<Config>) : Promise.reject(new Error(String(response.status)))))
+  .catch((error: Error) => {
+    fx.status('The game could not load its settings. Reload the page, or tell whoever runs it', 'bad');
+    throw error;
+  });
+const provider = new RpcProvider({ nodeUrl: config.rpcUrl });
 const started = performance.now();
-const short = (hash: string) => `${hash.slice(0, 10)}…${hash.slice(-6)}`;
+/** First 6 and last 4 of an address or a hash. */
+const short = (hex: string) => `${hex.slice(0, 6)}…${hex.slice(-4)}`;
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
-/** A line in the log; with a hash, the hash links to the explorer. */
+/** A line in the History; with a hash, the shortened hash links to the explorer. */
 function log(text: string, tx?: string) {
   const line = document.createElement('div');
   const time = document.createElement('time');
-  time.textContent = `${((performance.now() - started) / 1000).toFixed(1).padStart(6)}s`;
+  time.textContent = `${((performance.now() - started) / 1000).toFixed(1).padStart(6)} s`;
   line.append(time, text);
   if (tx) {
     const link = document.createElement('a');
     link.href = `${config.explorerUrl}${tx}`;
     link.target = '_blank';
     link.rel = 'noopener';
-    link.textContent = tx;
+    link.textContent = short(tx);
+    link.title = tx;
     line.append(' ', link);
   }
-  $('log').append(line);
-  line.scrollIntoView({ block: 'nearest' });
+  const box = $('log');
+  box.append(line);
+  // Scroll the History itself, never the page: on one column the board would jump out of view.
+  box.scrollTop = box.scrollHeight;
+}
+
+/** Runs `read` again, after a second, when the node could not be reached. For reads only. */
+async function retry<T>(read: () => Promise<T>, times = 2): Promise<T> {
+  try {
+    return await read();
+  } catch (error) {
+    if (!times) throw error;
+    fx.notice(explain(error).sentence);
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+    return retry(read, times - 1);
+  }
 }
 
 async function position(player: string): Promise<Position> {
@@ -76,7 +103,7 @@ function connect() {
         preset: 'game-starter',
         calls: [{ to: config.actions, entrypoint: 'move' }],
       },
-      sessionStorage,
+      store,
     ),
   );
 }
@@ -84,67 +111,86 @@ function connect() {
 /** Where the piece is on chain, and where it will be once every move in flight lands. */
 let here: Position = { x: 0, y: 0, moves: 0 };
 let ahead: Position = here;
-let inFlight = 0;
-const MAX_IN_FLIGHT = 6;
+/** The moves in flight, oldest first: `ahead` is `here` with these applied. */
+const pending: Direction[] = [];
+/** Set once the session cannot send another move; the pad is disabled and a Connect again button shown. */
+let ended = false;
 /** Session nonces are handed out one at a time (sessionCall remembers the next one), so moves are
  * prepared in order; sending and waiting for them overlaps, which is what makes rapid keys feel
- * instant: each key is its own transaction, confirmed about seven seconds later, in order. */
+ * instant: each key is its own transaction, confirmed a few seconds later, in order. */
 let preparing: Promise<unknown> = Promise.resolve();
 let confirming: Promise<unknown> = Promise.resolve();
 
+/** Calls left in the session, from where sessionCall got to in its nonces. */
+const movesLeft = (connection: Connection) => connection.session.maxCalls - (connection.session.nonces?.next ?? 0);
+
 function move(connection: Connection, direction: Direction) {
-  if (inFlight >= MAX_IN_FLIGHT) { fx.failed('wait for a move to land'); return; }
-  inFlight++;
+  if (ended) { fx.notice('Your session has ended. Connect again to keep playing'); return; }
+  if (pending.length >= MAX_IN_FLIGHT) { fx.notice('Wait for a move to land'); return; }
   const from = ahead;
-  ahead = target(ahead, direction);
-  fx.sent(direction, from, ahead);
+  const to = target(ahead, direction);
+  // The world would accept a step off the board and count it as a move: refuse it here, free.
+  if (to.x === from.x && to.y === from.y) { fx.notice('You are at the edge'); return; }
+  if (Math.floor(Date.now() / 1000) >= connection.session.validUntil) { endSession(connection); return; }
+  pending.push(direction);
+  ahead = to;
+  fx.sent(direction, from, to);
   const call: Call = { contractAddress: config.actions, entrypoint: 'move', calldata: [String(DIRECTIONS[direction])] };
-  const prepared = preparing.then(() => sessionCall(connection, [call], provider));
+  const prepared = preparing.then(() => retry(() => sessionCall(connection, [call], provider, { store })));
   preparing = prepared.catch(() => undefined);
   const landed = (async () => {
     const ready = await prepared;
-    if (!ready) throw new Error('the session has used all its moves; connect again');
+    if (!ready) throw new Error(EXHAUSTED);
+    fx.budget(movesLeft(connection));
     const start = performance.now();
     const transaction = await sponsor(config.sponsorUrl, ready.call);
     log(`${direction}: sent`, transaction);
-    await provider.waitForTransaction(transaction);
+    // A reverted transaction is still accepted by the network: ask for it to count as a failure.
+    await provider.waitForTransaction(transaction, { retryInterval: 1000, errorStates: ['REVERTED'] });
     return { transaction, seconds: (performance.now() - start) / 1000 };
   })();
   // Confirmations are reported in the order the keys were pressed, whatever order they land in.
   confirming = confirming.then(async () => {
     try {
       const { transaction, seconds } = await landed;
-      here = await position(connection.account);
+      // The move is on chain whatever the read says: if the node cannot be asked, show the expected square.
+      const read = await retry(() => position(connection.account)).catch(() => null);
+      here = read ?? { ...target(here, direction), moves: here.moves + 1 };
       fx.confirmed({ direction, tx: transaction, seconds, at: here });
-      log(`${direction}: confirmed after ${seconds.toFixed(1)} s, now at (${here.x}, ${here.y}), ${here.moves} moves`);
+      log(`${direction}: confirmed after ${seconds.toFixed(1)} s, now at (${here.x}, ${here.y}), ${plural(here.moves, 'move')}${read ? '' : ' (expected; the board could not be read)'}`);
     } catch (error) {
-      fx.failed((error as Error).message);
+      const { sentence, ended: over } = explain(error);
       log(`${direction}: ${(error as Error).message}`);
-      ahead = here;
+      fx.failed(sentence);
+      if (over) endSession(connection);
     } finally {
-      inFlight--;
-      if (!inFlight) ahead = here;
+      pending.shift();
+      ahead = pending.reduce(target, here);
     }
   });
 }
 
-async function ready(connection: Connection) {
-  $('who').textContent = `Playing as ${connection.account}`;
-  if (!(await isConnectionAlive(connection, provider))) {
-    log('the session no longer exists on the account (it ends when owners change, or when it expires)');
-    forgetConnection(sessionStorage);
-    fx.session('ended');
-    connectButton();
-    return;
-  }
-  here = ahead = await position(connection.account);
-  fx.place(here);
-  fx.session('live');
-  $('hint').hidden = false;
-  log(`session is live; you are at (${here.x}, ${here.y}) after ${here.moves} moves`);
+/** The session is over (used up, expired, revoked): say so once, stop the pad, offer a way back. */
+function endSession(connection: Connection) {
+  if (ended) return;
+  ended = true;
+  forgetConnection(store);
+  fx.budget(0);
+  fx.session('ended');
+  fx.status('Your session has ended. Connect again to keep playing', 'bad');
+  $('who').textContent = '';
+  $('hint').hidden = true;
+  document.querySelectorAll<HTMLButtonElement>('#pad button').forEach((key) => { key.disabled = true; });
+  $('actions').append(connectButton('Connect again'));
+  log(`session ended for ${short(connection.account)}`);
+}
 
+/** The 3 by 3 pad: four arrow keys around a blank centre. Shared by the live page and the preview. */
+function buildPad(onMove: (direction: Direction) => void): HTMLElement {
   const pad = document.createElement('div');
   pad.id = 'pad';
+  pad.setAttribute('role', 'group');
+  pad.setAttribute('aria-label', 'Move');
   const key = (direction?: Direction) => {
     const node = document.createElement('button');
     node.type = 'button';
@@ -152,35 +198,89 @@ async function ready(connection: Connection) {
       node.textContent = ARROWS[direction];
       node.dataset.direction = direction;
       node.setAttribute('aria-label', direction);
-      node.onclick = () => void move(connection, direction);
-    } else node.disabled = true;
+      node.onclick = () => onMove(direction);
+    } else {
+      node.className = 'blank';
+      node.disabled = true;
+      node.tabIndex = -1;
+      node.setAttribute('aria-hidden', 'true');
+    }
     return node;
   };
   pad.append(key(), key('Up'), key(), key('Left'), key(), key('Right'), key(), key('Down'), key());
-  const leave = document.createElement('button');
-  leave.type = 'button';
-  leave.className = 'quiet';
-  leave.textContent = 'Disconnect';
-  leave.onclick = () => {
-    forgetConnection(sessionStorage);
-    location.assign('/');
-  };
-  $('actions').replaceChildren(pad, leave);
+  return pad;
+}
+
+function onArrows(onMove: (direction: Direction) => void) {
   window.addEventListener('keydown', (event) => {
     const direction = KEYS[event.key];
     if (!direction) return;
     event.preventDefault();
-    void move(connection, direction);
+    // A held key auto-repeats at about 30 Hz: one press is one move.
+    if (event.repeat) return;
+    onMove(direction);
   });
 }
 
-function connectButton() {
+async function ready(connection: Connection) {
+  if (!(await isConnectionAlive(connection, provider))) {
+    log('the session no longer exists on the account (it ends when the account changes owners, or when it expires)');
+    forgetConnection(store);
+    fx.session('ended');
+    fx.status('Your session has ended. Connect again to keep playing', 'bad');
+    $('who').textContent = '';
+    $('actions').replaceChildren(connectButton('Connect again'));
+    return;
+  }
+  here = ahead = await position(connection.account);
+  const who = $('who');
+  who.textContent = `Playing as ${short(connection.account)}`;
+  who.title = connection.account;
+  fx.place(here);
+  fx.budget(movesLeft(connection));
+  fx.session('live');
+  fx.status(`You are at (${here.x}, ${here.y}) after ${plural(here.moves, 'move')}`);
+  $('hint').hidden = false;
+  log(`session is live; you are at (${here.x}, ${here.y}) after ${plural(here.moves, 'move')}`);
+
+  const leave = document.createElement('button');
+  leave.type = 'button';
+  leave.className = 'quiet';
+  leave.textContent = 'Disconnect';
+  leave.title = 'Forgets the session on this device; moves already sent still land';
+  leave.onclick = () => {
+    forgetConnection(store);
+    location.assign('/');
+  };
+  $('actions').replaceChildren(buildPad((direction) => move(connection, direction)), leave);
+  onArrows((direction) => move(connection, direction));
+}
+
+function connectButton(label = 'Play with Kamui') {
   const node = document.createElement('button');
   node.type = 'button';
   node.className = 'primary';
-  node.textContent = 'Play with Kamui';
+  node.textContent = label;
   node.onclick = connect;
-  $('actions').replaceChildren(node);
+  return node;
+}
+
+/** Loads the board for a stored or fresh connection; on a node failure the connection is kept and the player can retry. */
+async function open(connection: Connection) {
+  fx.status('Loading your board');
+  $('actions').replaceChildren();
+  try {
+    await ready(connection);
+  } catch (error) {
+    log(`could not load the board: ${(error as Error).message}`);
+    fx.status('Could not reach Starknet. Your session is kept on this device', 'bad');
+    const again = document.createElement('button');
+    again.type = 'button';
+    again.className = 'primary';
+    again.textContent = 'Try again';
+    again.onclick = () => void open(connection);
+    $('actions').replaceChildren(again);
+  }
 }
 
 fx.mount($('board'), BOARD);
@@ -189,40 +289,43 @@ fx.mount($('board'), BOARD);
 if (new URLSearchParams(location.search).has('preview')) {
   here = ahead = { x: 5, y: 7, moves: 128 };
   fx.place(here);
+  fx.budget(72);
   fx.session('preview');
+  fx.status('Preview: moves are pretend, nothing is sent');
   $('who').textContent = 'preview';
   $('hint').hidden = false;
-  const pad = document.createElement('div');
-  pad.id = 'pad';
   const pretend = (direction: Direction) => {
+    if (pending.length >= MAX_IN_FLIGHT) { fx.notice('Wait for a move to land'); return; }
     const from = ahead;
-    ahead = target(ahead, direction);
-    fx.sent(direction, from, ahead);
-    const to = ahead;
-    setTimeout(() => { here = { ...to, moves: here.moves + 1 }; fx.confirmed({ direction, tx: '0x0', seconds: 6.5 + Math.random(), at: here }); }, 900 + Math.random() * 600);
+    const to = target(ahead, direction);
+    if (to.x === from.x && to.y === from.y) { fx.notice('You are at the edge'); return; }
+    pending.push(direction);
+    ahead = to;
+    fx.sent(direction, from, to);
+    setTimeout(() => {
+      here = { ...to, moves: here.moves + 1 };
+      pending.shift();
+      fx.confirmed({ direction, tx: '0x0', seconds: 6.5 + Math.random(), at: here });
+    }, 900 + Math.random() * 600);
   };
-  const key = (direction?: Direction) => {
-    const node = document.createElement('button');
-    node.type = 'button';
-    if (direction) { node.textContent = ARROWS[direction]; node.dataset.direction = direction; node.onclick = () => pretend(direction); } else node.disabled = true;
-    return node;
-  };
-  pad.append(key(), key('Up'), key(), key('Left'), key(), key('Right'), key(), key('Down'), key());
-  $('actions').replaceChildren(pad);
-  window.addEventListener('keydown', (event) => { const d = KEYS[event.key]; if (d) { event.preventDefault(); pretend(d); } });
+  $('actions').replaceChildren(buildPad(pretend));
+  onArrows(pretend);
   log('preview: moves are pretend, nothing is sent');
-} else try {
-  // The keychain answers in the URL fragment.
-  const fresh = finishConnect(location.hash, sessionStorage);
-  if (fresh) {
+} else {
+  let connection: Connection | null = null;
+  try {
+    // The keychain answers in the URL fragment.
+    const fresh = finishConnect(location.hash, store);
+    if (fresh) {
+      history.replaceState(null, '', '/');
+      log('the keychain approved the session');
+    }
+    connection = fresh ?? loadConnection(store);
+  } catch (error) {
     history.replaceState(null, '', '/');
-    log('the keychain approved the session');
+    log(`not connected: ${(error as Error).message}`);
+    fx.status(explainKeychain(error), 'bad');
   }
-  const connection = fresh ?? loadConnection(sessionStorage);
-  if (connection) await ready(connection);
-  else connectButton();
-} catch (error) {
-  history.replaceState(null, '', '/');
-  log(`not connected: ${(error as Error).message}`);
-  connectButton();
+  if (connection) await open(connection);
+  else $('actions').replaceChildren(connectButton());
 }
