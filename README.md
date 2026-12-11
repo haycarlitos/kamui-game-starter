@@ -68,7 +68,7 @@ bun install                        # @starknetfoundation/kamui-sdk 0.2.0 and sta
 bun run start                      # http://localhost:5177
 ```
 
-Open the page, click "Play with Kamui", sign in at the keychain, approve the session. The approval names the game and the one function it may call. Back on the page, the arrow keys or the buttons move your piece; the log shows each transaction hash and how long it took to confirm.
+Open the page, click "Play with Kamui", sign in at the keychain, approve the session. The approval names the game and the one function it may call. Back on the page, the arrow keys or the pad move your piece; the status line says what happened in words and the History keeps each transaction hash, linked to the explorer, with how long it took to confirm. The session is kept in the browser's `localStorage` and checked against the account at every load, so closing the tab does not ask for a new approval; "Disconnect" forgets it. The server refuses to start when `preset.json` does not name `ACTIONS_ADDRESS`, because the sponsor would then refuse every move.
 
 The client depends on the published SDK, `@starknetfoundation/kamui-sdk` 0.2.0 (on npm since 10 December 2026), with `starknet` 11.12.0 as its peer. The scripts in `scripts/` keep `starknet` 10.8.0: they never import the SDK, and they were verified with that version. Verified on 10 December 2026 against the Kamui `main` branch (keychain and backend at commit `968c348`): one session grant and six sponsored moves on mainnet, 7.2 to 7.5 seconds each.
 
@@ -80,9 +80,10 @@ The client is three layers, so a studio can restyle it without touching the Kamu
 |---|---|---|
 | `client/theme.css` | Every colour, size and motion token, with dark, light and `auto` themes. Same names and values as the keychain's `keychain/theme/tokens.css`, so the game and the keychain it opens look like one product. | You want your own palette, type or board size. Most restyles end here. |
 | `client/game.css` | Layout and effects, written against the tokens only. | You want another layout. |
-| `client/fx.ts` | What the player sees happen: the piece sliding with a spring, the trail of visited cells, the burst and the floating "+1 7.2s" on each confirmation, the HUD numbers counting up, the streak (consecutive moves confirmed in under 15 s), short synthesised sounds with a mute switch, haptics on phones. `main.ts` only calls `sent`, `confirmed`, `failed`, `place` and `session`; implement the `GameFx` interface to replace all of it (`QuietFx` is the no-effects version). | You want different feedback, or none. |
+| `client/fx.ts` | What the player sees happen: the piece sliding with a spring, the trail of visited cells, the burst and the floating "+1 in 7.2 s" on each confirmation, the HUD numbers counting up, the streak (consecutive moves confirmed in under 15 s), the status line, short synthesised sounds with a mute switch, haptics on phones. `main.ts` only calls `sent`, `confirmed`, `failed`, `notice`, `status`, `budget`, `place` and `session`; implement the `GameFx` interface to replace all of it (`QuietFx` is the no-effects version). | You want different feedback, or none. |
+| `client/explain.ts` | The sentence the player reads for each thing that can go wrong (a sponsor refusal, a session that ended, a node that cannot be reached). The raw text stays in the History. | You want other words, or another language. |
 
-Open `http://localhost:5177/?preview` to work on the look without a session: the board, a piece and the pad are there, moves are pretend and nothing is sent. Keys are not blocked while a move is in flight: each key press is its own transaction, prepared in order (session nonces are handed out one at a time) and confirmed about seven seconds later, so a player can press five arrows in a second and watch them land one by one.
+Open `http://localhost:5177/?preview` to work on the look without a session: the board, a piece and the pad are there, moves are pretend and nothing is sent. Keys are not blocked while a move is in flight: each key press is its own transaction, prepared in order (session nonces are handed out one at a time) and confirmed a few seconds later, so a player can press five arrows in a second and watch them land one by one. Up to six moves can be in flight; a held key counts once; a step off the board is refused on the page and costs nothing.
 
 `KAMUI_THEME=dark` or `light` pins a theme (default `auto`, the device's setting), `EXPLORER_URL` changes where transaction hashes in the log link to, and every animation stops under the device's reduce-motion setting. No fonts are loaded; Inter is used where installed.
 
@@ -106,6 +107,7 @@ Then:
 2. Submit the preset: open a pull request to the Kamui repository adding `presets/game-starter.json` (the review process is in `presets/README.md` there). Until it is merged and deployed, the hosted keychain shows the request's raw scope with a note that it is not reviewed; the game still works.
 3. Ask the Kamui team for the game's app key and sponsor token (quickstart, step 2) and put them in the client's `.env`. The backend operator adds the budget with `"preset": "game-starter"`; the sponsor's relayer pays for every move the preset marks sponsored.
 4. Run the client with `KEYCHAIN_URL` pointing at the hosted keychain and `RPC_URL` at a mainnet node.
+5. On the backend that serves this game's `/sponsor`, set `TRUSTED_PROXY_HOPS=1` and raise the sponsor route's per-client limit, for example `RATE_LIMITS=sponsor=60/600`. The game server proxies every player's call and appends their address to `X-Forwarded-For`; without the hop count the backend keys its limit on the game server's own address, so every player shares one bucket of 30 calls per minute. And one player alone can make about 50 per minute (six moves in flight, each about 7.5 s), so the default 30 per client would refuse moves in normal play.
 
 ### Reference run: ten moves through a session
 
