@@ -24,8 +24,8 @@ export interface GameFx {
   status(sentence: string, tone?: 'ok' | 'bad'): void;
   /** Moves left in the session, for the HUD. */
   budget(left: number): void;
-  /** Session chip: live, ended, or a message. */
-  session(state: 'live' | 'ended' | 'none' | 'preview', text?: string): void;
+  /** Session chip: live, running out (`low`), ended, or a message. */
+  session(state: 'live' | 'low' | 'ended' | 'none' | 'preview', text?: string): void;
 }
 
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -252,10 +252,10 @@ export class DefaultFx implements GameFx {
     navigator.vibrate?.(40);
   }
 
-  session(state: 'live' | 'ended' | 'none' | 'preview', text?: string) {
+  session(state: 'live' | 'low' | 'ended' | 'none' | 'preview', text?: string) {
     const chip = $('hud-session')!;
-    chip.className = `chip${state === 'live' || state === 'preview' ? ' live' : ''}`;
-    chip.textContent = text ?? { live: 'session live', ended: 'session ended', none: 'not connected', preview: 'preview, nothing on chain' }[state];
+    chip.className = `chip${state === 'live' || state === 'preview' ? ' live' : state === 'low' ? ' low' : ''}`;
+    chip.textContent = text ?? { live: 'session live', low: 'session running out', ended: 'session ended', none: 'not connected', preview: 'preview, nothing on chain' }[state];
   }
 
   /* internals */
