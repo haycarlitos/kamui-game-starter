@@ -15,15 +15,16 @@ This README goes from an empty machine to a game on mainnet. Each step says what
 | [asdf](https://asdf-vm.com) | any recent | per its docs |
 | scarb | 2.22.0 | `asdf plugin add scarb && asdf install scarb 2.22.0` |
 | sozo | 1.8.7 | `asdf plugin add sozo https://github.com/dojoengine/asdf-sozo.git && asdf install sozo 1.8.7` |
-| [starknet-devnet](https://github.com/0xSpaceShard/starknet-devnet) (local only, optional) | 0.12 | `docker run --rm -p 127.0.0.1:5050:5050 shardlabs/starknet-devnet-rs:latest --seed 0` |
-| [bun](https://bun.sh) | 1.2 or later | per its docs |
-| [docker](https://docs.docker.com/get-docker/) (local devnet and keychain only) | any recent | per its docs |
+| [starknet-devnet](https://github.com/0xSpaceShard/starknet-devnet) (local only, optional) | 0.12 | `docker run --rm -p 127.0.0.1:5050:5050 shardlabs/starknet-devnet-rs:0.12.0 --seed 0` |
+| [Bun](https://bun.sh) | 1.2 or later | per its docs |
+| [Docker](https://docs.docker.com/get-docker/) (local devnet and keychain only) | any recent | per its docs |
 
 `world/.tool-versions` pins scarb and sozo for that folder, so `asdf` picks them when you `cd` there. Starknet mainnet 0.14.4 declares only Sierra 1.10 classes, which is what Cairo 2.22 emits; Dojo 1.8 was released against Cairo 2.13 but builds unchanged on 2.22, and `world/Scarb.toml` asks for `starknet = "2.22.0"` for that reason. A build on 2.13 (Sierra 1.7) is refused by the mainnet gateway.
 
 ## 1. The world, locally
 
 ```sh
+# from the repository root
 cd world
 sozo build && sozo test            # the two world tests and the two model tests
 ```
@@ -31,6 +32,7 @@ sozo build && sozo test            # the two world tests and the two model tests
 To run the world locally, start starknet-devnet (section 0) in another terminal and deploy with the same script mainnet uses (section 4), pointed at it. Devnet prints its prefunded accounts at start, and `devnet_getPredeployedAccounts` returns them with their private keys:
 
 ```sh
+# from the repository root
 cd scripts && bun install
 export STARKNET_RPC_URL=http://127.0.0.1:5050
 export DEPLOYER_ADDRESS=0x...       # one of the prefunded accounts (devnet_getPredeployedAccounts)
@@ -45,34 +47,35 @@ Katana does not work with this world: a Sierra 1.10 declare makes Katana 1.7.1 a
 
 ## 2. Kamui, locally
 
-The keychain and the backend come from the Kamui repository and run against the same network as the world. Follow `services/backend/README.md`, `services/pepper/README.md` and the "Run" section of `keychain/README.md` there, with `RPC_URL=http://127.0.0.1:5050` for devnet. The outline:
+The keychain and the backend come from the Kamui repository. They need the Kamui account class and the registry on the chain they serve; Kamui's own READMEs set that up for Sepolia, and the runs in this README used them on mainnet. A bare devnet also needs `declare:account` and `deploy:registry` from `services/backend`, which this README does not cover. Follow `services/backend/README.md`, `services/pepper/README.md` and the "Run" section of `keychain/README.md` there. The outline:
 
 ```sh
 git clone https://github.com/starknet-innovation/kamui && cd kamui
-(cd services/backend && bun install && cp .env.example .env.local)   # fill RPC_URL, the relayer and SPONSOR_BUDGETS_FILE
-(cd services/backend && bun run service:api)                          # http://localhost:3000
-(cd sdk && bun install)                                               # the keychain imports the SDK's source, so its dependencies come first
-(cd keychain && bun install && bun scripts/prover-assets.ts && bun run server.ts)   # http://localhost:5173
+bun install                                                            # one install for the workspace: sdk, keychain, backend, shared
+(cd services/backend && cp .env.example .env.local)                    # fill RPC_URL and the relayer; leave FUNDING_POLICY_FILE empty for the development budget
+(cd services/backend && bun run service:api)                           # http://localhost:3000
+(cd keychain && bun scripts/prover-assets.ts && bun run server.ts)     # http://localhost:5173
 ```
 
 The keychain also needs the pepper service and a Google OAuth client that allows `http://localhost:5173/callback`; the keychain README lists both. Signing in with a passkey alone works without the prover.
 
-Give the game its own budget so `/sponsor` pays for moves and nothing else: in the file named by `SPONSOR_BUDGETS_FILE`, add an app entry with `"preset": "game-starter"` (shape in `services/backend/sponsor-budgets.example.json`), and point `PRESETS_DIR` at a folder holding this repository's `preset.json` with the `actions` address of your deployment. The backend refuses to start if the preset is missing, and refuses with `403 CALL_NOT_SPONSORED` any call the preset does not mark as sponsored. The keychain serves the same folder: start it with `PRESETS_DIR` too, so the approval screen shows "Move: moves your piece one square" instead of a bare selector.
+Without a funding policy the backend sponsors any call from its anonymous development budget (120 an hour on a testnet, off on mainnet) and does not enforce the preset; that is enough to play locally. To make `/sponsor` pay for moves and nothing else, give the game an app entry in the file named by `FUNDING_POLICY_FILE` (shape in `services/backend/funding-policy.example.json`, fields in `services/backend/FUNDING.md`) with `"preset": "game-starter"` and a `credentialHash`, and put the matching key and token in `client/.env` as `SPONSOR_APP_KEY` and `SPONSOR_SERVER_TOKEN`. Point `PRESETS_DIR` at a folder that holds a copy of this repository's `preset.json` saved as `game-starter.json` (the id is the file name) with the `actions` address of your deployment. For a testnet deployment add an `SN_SEPOLIA` entry under `chains` with the address from `deployments/sn_sepolia.json`, and keep the `SN_MAIN` entry: CI compares it with `deployments/mainnet.json`, and `presets/schema.json` allows those two chains only. The backend refuses to start if the preset is missing or has no scope for its chain (`PRESET_MISSING`), and the keychain shows a request's raw scope with a note that it is unverified when the preset does not cover the network.
 
 ## 3. The client
 
 ```sh
+# from the repository root
 cd client
 cp .env.example .env               # RPC_URL, ACTIONS_ADDRESS, KEYCHAIN_URL, API_URL, and the sponsor credentials
 bun install                        # @starknetfoundation/kamui-sdk 0.2.0 and starknet 11.12.0 from npm
 bun run start                      # http://localhost:5177
 ```
 
-Open the page, click "Play with Kamui", sign in at the keychain, approve the session. The approval names the game and the one function it may call. Back on the page, the arrow keys or the pad move your piece; the status line says what happened in words and the History keeps each transaction hash, linked to the explorer, with how long it took to confirm. The session is kept in the browser's `localStorage` and checked against the account at every load, so closing the tab does not ask for a new approval; "Disconnect" forgets it. The server refuses to start when `preset.json` does not name `ACTIONS_ADDRESS`, because the sponsor would then refuse every move.
+Open the page, click "Play with Kamui", sign in at the keychain, approve the session. The approval names the game and the one function it may call. Back on the page, the arrow keys or the pad move your piece; the status line says what happened in words and the History keeps each transaction hash, linked to the explorer, with how long it took to confirm. The session is kept in the browser's `localStorage` and checked against the account at every load, so closing the tab does not ask for a new approval; "Forget this session" (two clicks) forgets it on this device. The server refuses to start when `preset.json` does not name `ACTIONS_ADDRESS`, because the sponsor would then refuse every move.
 
-A session covers two hours and 200 moves by default (`SESSION_HOURS` and `SESSION_MOVES` in `client/.env`). When under a tenth of either is left, the session chip says so ("session running out, 14 moves left") and a Renew button appears: one approval at the keychain, through `beginExtend`, gives the same session key fresh moves and time, and the game goes on. A denied renewal changes nothing; the current session runs to its end, and the page then offers Connect again.
+A session covers two hours and 200 moves by default (`SESSION_HOURS` and `SESSION_MOVES` in `client/.env`). When under a tenth of either is left, the session chip says so ("session running out, 14 moves left") and a Renew button appears: one approval at the keychain, through `beginExtend`, gives the same session key fresh moves and time, and the game goes on. A denied renewal changes nothing; the current session runs on. When its moves are spent the pad rests and Renew stays; when it expires, or the account stops accepting it, the page says why and offers Start a new session.
 
-The client depends on the published SDK, `@starknetfoundation/kamui-sdk` 0.2.0 (on npm since 10 December 2026), with `starknet` 11.12.0 as its peer. The scripts in `scripts/` keep `starknet` 10.8.0: they never import the SDK, and they were verified with that version. Verified on 10 December 2026 against the Kamui `main` branch (keychain and backend at commit `968c348`): one session grant and six sponsored moves on mainnet, 7.2 to 7.5 seconds each.
+The client depends on the published SDK, `@starknetfoundation/kamui-sdk` 0.2.0 (on npm since 10 December 2026), with `starknet` 11.12.0 as its peer. The scripts in `scripts/` keep `starknet` 10.8.0: they never import the SDK, and they were verified with that version. Verified on 10 December 2026 against the Kamui `main` branch of that day (keychain and backend at commit `968c348`; section 2 above describes `main` as of 12 December, after the funding policy replaced the budgets file): one session grant and ten sponsored moves on mainnet, 7.2 to 7.8 seconds each (the table is in the Kamui docs, `docs/guide/games.md`, "On mainnet").
 
 ### Make it yours
 
@@ -82,22 +85,24 @@ The client is three layers, so a studio can restyle it without touching the Kamu
 |---|---|---|
 | `client/theme.css` | Every colour, size and motion token, with dark, light and `auto` themes. Same names and values as the keychain's `keychain/theme/tokens.css`, so the game and the keychain it opens look like one product. | You want your own palette, type or board size. Most restyles end here. |
 | `client/game.css` | Layout and effects, written against the tokens only. | You want another layout. |
-| `client/fx.ts` | What the player sees happen: the piece sliding with a spring, the trail of visited cells, the burst and the floating "+1 in 7.2 s" on each confirmation, the HUD numbers counting up, the streak (consecutive moves confirmed in under 15 s), the status line, short synthesised sounds with a mute switch, haptics on phones. `main.ts` only calls `sent`, `confirmed`, `failed`, `notice`, `status`, `budget`, `place` and `session`; implement the `GameFx` interface to replace all of it (`QuietFx` is the no-effects version). | You want different feedback, or none. |
+| `client/fx.ts` | What the player sees happen: the piece sliding with a spring, the trail of visited cells, the burst and the floating "+1 in 7.2 s" on each confirmation, the HUD numbers counting up, the streak (consecutive moves confirmed in under 15 s), the status line, short synthesised sounds with a mute switch, haptics on phones. `main.ts` only calls `mount`, `sent`, `confirmed`, `failed`, `notice`, `status`, `budget`, `place` and `session`; implement the `GameFx` interface to replace all of it (`QuietFx` is the no-effects version). | You want different feedback, or none. |
 | `client/explain.ts` | The sentence the player reads for each thing that can go wrong (a sponsor refusal, a session that ended, a node that cannot be reached). The raw text stays in the History. | You want other words, or another language. |
 
 Open `http://localhost:5177/?preview` to work on the look without a session: the board, a piece and the pad are there, moves are pretend and nothing is sent. Keys are not blocked while a move is in flight: each key press is its own transaction, prepared in order (session nonces are handed out one at a time) and confirmed a few seconds later, so a player can press five arrows in a second and watch them land one by one. Up to six moves can be in flight; a held key counts once; a step off the board is refused on the page and costs nothing.
 
-`KAMUI_THEME=dark` or `light` pins a theme (default `auto`, the device's setting), `EXPLORER_URL` changes where transaction hashes in the log link to, and every animation stops under the device's reduce-motion setting. No fonts are loaded; Inter is used where installed.
+`KAMUI_THEME=dark` or `light` pins a theme (default `auto`, the device's setting), `EXPLORER_URL` changes where transaction hashes in the log link to, `PORT` moves the server off 5177, and every animation stops under the device's reduce-motion setting. No fonts are loaded; Inter is used where installed. `GAME_PANEL=compact` hides the pad (arrow keys still move) and opens the History, so a 9:16 viewport shows the board and the log together; it is for recordings and demos. The browser reads the chain through the server's `/rpc` relay, so `RPC_URL` may carry a key; `RPC_PUBLIC_URL` names a keyless node the browser may call directly instead. A page refresh re-reads the position once and starts an empty History: moves that were in flight still land, but are not shown landing.
 
 ## 4. Mainnet
 
 The game runs on mainnet from the start; there is no Sepolia step.
 
 ```sh
+# from the repository root
+(cd world && sozo build --profile mainnet)   # writes world/target/mainnet, which deploy.ts reads by default
 cd scripts && bun install
-export DEPLOYER_ADDRESS=0x...       # a funded mainnet account (about 120 STRK of declares)
+export DEPLOYER_ADDRESS=0x...       # a funded mainnet account (the reference deployment cost 102 STRK, almost all declares; fund 120 for headroom)
 export DEPLOYER_PRIVATE_KEY=0x...   # never in a file that is committed
-export STARKNET_RPC_URL=https://...  # a mainnet JSON-RPC endpoint
+export STARKNET_RPC_URL=https://...  # a mainnet JSON-RPC endpoint (ESTIMATE_RPC_URL names another one for fee estimates, if yours refuses them)
 bun run deploy
 ```
 
@@ -106,16 +111,16 @@ bun run deploy
 Then:
 
 1. Put the mainnet `actions` address (printed at the end, also in `deployments/mainnet.json`) in `preset.json` under `SN_MAIN`, and your public origin (bare `https://...`, no path) in `origins`.
-2. Submit the preset: open a pull request to the Kamui repository adding `presets/game-starter.json` (the review process is in `presets/README.md` there). Until it is merged and deployed, the hosted keychain shows the request's raw scope with a note that it is not reviewed; the game still works.
+2. This game's preset is merged as `presets/game-starter.json` in the Kamui repository. For your own game, open a pull request adding `presets/<your-id>.json` (the review process is in `presets/README.md` there). Until it is merged and deployed, the hosted keychain shows the request's raw scope with a note that it is not reviewed; the game still works.
 3. Ask the Kamui team for the game's app key and sponsor token (quickstart, step 2) and put them in the client's `.env`. The backend operator adds the budget with `"preset": "game-starter"`; the sponsor's relayer pays for every move the preset marks sponsored.
 4. Run the client with `KEYCHAIN_URL` pointing at the hosted keychain and `RPC_URL` at a mainnet node.
-5. On the backend that serves this game's `/sponsor`, set `TRUSTED_PROXY_HOPS=1` and raise the sponsor route's per-client limit, for example `RATE_LIMITS=sponsor=60/600`. The game server proxies every player's call and appends their address to `X-Forwarded-For`; without the hop count the backend keys its limit on the game server's own address, so every player shares one bucket of 30 calls per minute. And one player alone can make about 50 per minute (six moves in flight, each about 7.5 s), so the default 30 per client would refuse moves in normal play.
+5. On the backend that serves this game's `/sponsor`, set `TRUSTED_PROXY_HOPS=1` and raise the sponsor route's per-client limit, for example `RATE_LIMITS=sponsor=60/600`. The game server proxies every player's call and appends their address to `X-Forwarded-For`; without the hop count the backend keys its limit on the game server's own address, so every player shares one bucket of 30 calls per minute. And one player alone can make about 50 per minute (six moves in flight, each about 7.5 s), so the default 30 per client would refuse moves in normal play. If the game server itself sits behind a load balancer, count that hop too (`TRUSTED_PROXY_HOPS=2`).
 
 ### Reference run: ten moves through a session
 
-On 10 December 2026 the client played on mainnet end to end: a Kamui account signed in to the keychain, approved the `game-starter` preset's session, and sent ten moves with the arrow keys. Each move was a session call paid by this game's budget through `/sponsor`, confirmed 7 to 8 seconds after the key press, about 0.09 STRK each. The session grant and the ten transaction hashes are in the Kamui docs, "Build a game on Kamui", section "On mainnet".
+On 10 December 2026 the client played on mainnet end to end: a Kamui account signed in to the keychain, approved the `game-starter` preset's session, and sent ten moves with the arrow keys. Each move was a session call paid by this game's budget through `/sponsor`, confirmed 7 to 8 seconds after the key press, about 0.09 STRK each. The session grant and the ten transaction hashes are in the Kamui docs, ["Build a game on Kamui", section "On mainnet"](https://github.com/starknet-innovation/kamui/blob/main/docs/guide/games.md#on-mainnet).
 
-That run had the keychain and the backend on one machine against mainnet. The backend ran in PostgreSQL mode with a funding policy whose app entry names this preset, and `client/.env` carried the matching `SPONSOR_APP_KEY` and `SPONSOR_SERVER_TOKEN` (FUNDING.md in the Kamui repository). Against the hosted keychain the client is the same; only `KEYCHAIN_URL`, `API_URL` and the credentials change.
+That run had the keychain and the backend on one machine against mainnet. The backend ran in PostgreSQL mode with a funding policy whose app entry names this preset, and `client/.env` carried the matching `SPONSOR_APP_KEY` and `SPONSOR_SERVER_TOKEN` (`services/backend/FUNDING.md` in the Kamui repository). Against the hosted keychain the client is the same; only `KEYCHAIN_URL`, `API_URL` and the credentials change.
 
 ### Reference run: a passkey, a session that runs out, a renewal
 
@@ -138,7 +143,7 @@ On 12 December 2026 the same account played again with no device key at all. Eve
 | Move 10, Down, on the renewed session | session key | `0x75ee46f4687363089919ef8c44c9efee08126fe522962d887ea686ec7737739` | 5.0 | 0.097 |
 | Move 11, Left | session key | `0x1a094dbb62703a3aafbd1c85f619845a27b84e3ede22814105d285772254a94` | 6.4 | 0.097 |
 
-Two things the numbers show. A move costs about 0.1 STRK because the session key is a Stark key and the account validates it with the native curve; the three passkey signatures cost about 2.1 STRK each because a WebAuthn assertion is two SHA-256 passes over the authenticator data and the client data, then a secp256r1 check through the syscall. Long sessions are what keep a game cheap: the 200-move, two-hour default means one passkey signature per couple of hours of play. And a backend that caps the fee it will pay per transaction has to leave room for those passkey transactions, not only for moves; this run needed a `wallet` ceiling above 2 STRK in the funding policy, and "Starknet fees are higher right now than Kamui will pay" is what the keychain shows when it is too low.
+Two things the numbers show. A move costs about 0.1 STRK because the session key is a Stark key and the account validates it with the native curve; the three transactions that verified a WebAuthn signature (adding the passkey, which signs its own acceptance; the sign-in; the renewal) cost about 2.1 STRK each, because a WebAuthn assertion is two SHA-256 passes over the authenticator data and the client data, then a secp256r1 check through the syscall. Long sessions are what keep a game cheap: the 200-move, two-hour default means one passkey signature per couple of hours of play. And a backend that caps the fee it will pay per transaction has to leave room for those passkey transactions, not only for moves; this run needed a `wallet` ceiling above 2 STRK in the funding policy, and "Starknet fees are higher right now than Kamui will pay for one transaction. Try again when the network is quieter" is what the keychain shows when it is too low.
 
 ## What is deliberately small
 

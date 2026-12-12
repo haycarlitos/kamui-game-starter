@@ -2,17 +2,20 @@
 // Same environment as deploy.ts; the addresses come from deployments/<chain>.json.
 //   bun run move            Right (the default)
 //   bun run move 3          Down: 0 Left, 1 Right, 2 Up, 3 Down
-import { Account, RpcProvider, json, shortString } from 'starknet';
+import { Account, RpcProvider, shortString } from 'starknet';
 
 const RPC = process.env.STARKNET_RPC_URL;
 const DEPLOYER = process.env.DEPLOYER_ADDRESS;
 const DEPLOYER_KEY = process.env.DEPLOYER_PRIVATE_KEY;
 if (!RPC || !DEPLOYER || !DEPLOYER_KEY) throw new Error('set STARKNET_RPC_URL, DEPLOYER_ADDRESS and DEPLOYER_PRIVATE_KEY');
 const direction = process.argv[2] ?? '1';
+if (!['0', '1', '2', '3'].includes(direction)) throw new Error('direction must be 0 Left, 1 Right, 2 Up or 3 Down');
 
 const provider = new RpcProvider({ nodeUrl: RPC });
 const chain = shortString.decodeShortString(await provider.getChainId());
-const state = json.parse(await Bun.file(`${import.meta.dir}/../deployments/${chain === 'SN_MAIN' ? 'mainnet' : chain.toLowerCase()}.json`).text());
+const file = `${chain === 'SN_MAIN' ? 'mainnet' : chain.toLowerCase()}.json`;
+const state = await Bun.file(`${import.meta.dir}/../deployments/${file}`).json().catch(() => null);
+if (!state?.actions) throw new Error(`deployments/${file} has no actions address yet: run bun run deploy first`);
 const account = new Account({ provider, address: DEPLOYER, signer: DEPLOYER_KEY });
 
 const { transaction_hash } = await account.execute({ contractAddress: state.actions, entrypoint: 'move', calldata: [direction] });
