@@ -1,0 +1,47 @@
+# What a pull request must pass: the client and the scripts compile, the preset names the deployed
+# actions contract, and the world is formatted. The world's build and tests need the Dojo toolchain
+# (world/.tool-versions); run `sozo build && sozo test` in world/ before pushing.
+name: check
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  client:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+      - name: client typecheck
+        working-directory: client
+        run: |
+          bun install --frozen-lockfile
+          bun run typecheck
+      - name: scripts compile
+        working-directory: scripts
+        run: |
+          bun install --frozen-lockfile
+          bun build deploy.ts move.ts --target=bun --outdir /tmp/scripts-build
+      - name: preset names the deployed actions contract
+        run: |
+          bun -e '
+            const preset = await Bun.file("preset.json").json();
+            const deployed = await Bun.file("deployments/mainnet.json").json();
+            const contracts = Object.values(preset.chains ?? {}).flatMap((chain) => chain.contracts ?? []);
+            if (!contracts.some((c) => BigInt(c.address) === BigInt(deployed.actions))) throw new Error(`preset.json names ${contracts.map((c) => c.address).join(", ")} but deployments/mainnet.json has actions ${deployed.actions}`);
+            console.log("preset matches deployments/mainnet.json");
+          '
+  world:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: software-mansion/setup-scarb@v1
+        with:
+          scarb-version: "2.22.0"
+      - name: world formatting
+        working-directory: world
+        run: scarb fmt --check

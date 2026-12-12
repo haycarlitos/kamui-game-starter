@@ -18,7 +18,7 @@ import {
 import { EXHAUSTED, explain, explainKeychain } from './explain';
 import { DefaultFx, type GameFx, type Position } from './fx';
 
-type Config = { keychainUrl: string; rpcUrl: string; actions: string; sponsorUrl: string; explorerUrl: string };
+type Config = { keychainUrl: string; rpcUrl: string; actions: string; sponsorUrl: string; explorerUrl: string; sessionHours: number; sessionMoves: number };
 
 const BOARD = 16;
 /** The world's Direction enum: the variant index is the single calldata felt. */
@@ -27,12 +27,6 @@ type Direction = keyof typeof DIRECTIONS;
 const KEYS: Record<string, Direction> = { ArrowLeft: 'Left', ArrowRight: 'Right', ArrowUp: 'Up', ArrowDown: 'Down' };
 const ARROWS: Record<Direction, string> = { Left: '←', Right: '→', Up: '↑', Down: '↓' };
 const MAX_IN_FLIGHT = 6;
-/** What one approval covers: two hours and 200 moves. A renewal asks for the same again. */
-const SESSION_HOURS = 2;
-const SESSION_MOVES = 200;
-/** The session is "running out" under a tenth of either: the chip says so and Renew appears. */
-const LOW_MOVES = SESSION_MOVES / 10;
-const LOW_SECONDS = (SESSION_HOURS * 3600) / 10;
 /** Where the connection and the pending request are kept: it survives closing the tab. */
 const store = localStorage;
 
@@ -44,6 +38,12 @@ const config = await fetch('/config.json')
     fx.status('The game could not load its settings. Reload the page, or tell whoever runs it', 'bad');
     throw error;
   });
+/** What one approval covers (the server's SESSION_HOURS and SESSION_MOVES; two hours and 200 moves by default). A renewal asks for the same again. */
+const SESSION_HOURS = config.sessionHours;
+const SESSION_MOVES = config.sessionMoves;
+/** The session is "running out" under a tenth of either: the chip says so and Renew appears. */
+const LOW_MOVES = Math.max(1, Math.floor(SESSION_MOVES / 10));
+const LOW_SECONDS = (SESSION_HOURS * 3600) / 10;
 const provider = new RpcProvider({ nodeUrl: config.rpcUrl });
 const started = performance.now();
 /** First 6 and last 4 of an address or a hash. */
