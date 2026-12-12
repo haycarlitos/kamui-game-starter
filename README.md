@@ -117,6 +117,29 @@ On 10 December 2026 the client played on mainnet end to end: a Kamui account sig
 
 That run had the keychain and the backend on one machine against mainnet. The backend ran in PostgreSQL mode with a funding policy whose app entry names this preset, and `client/.env` carried the matching `SPONSOR_APP_KEY` and `SPONSOR_SERVER_TOKEN` (FUNDING.md in the Kamui repository). Against the hosted keychain the client is the same; only `KEYCHAIN_URL`, `API_URL` and the credentials change.
 
+### Reference run: a passkey, a session that runs out, a renewal
+
+On 12 December 2026 the same account played again with no device key at all. Every step after the first was signed by a passkey in the browser's authenticator (a WebAuthn P-256 credential, owner kind `WEBAUTHN_P256`), and the session was short on purpose: the client ran with `SESSION_MOVES=10`, so the renewal path was exercised too. The keychain and the backend ran on one machine against mainnet, as above. Timings are from the key press or the click to the client's `confirmed` line.
+
+| Step | Signed by | Transaction | Seconds | Fee (STRK) |
+|---|---|---|---|---|
+| Add the passkey as an owner | device key | `0x1d5d4703ae9ad7a0cf493dac34374cd13d9e253e19e7778dd1486943de729a1` | 12 | 2.176 |
+| Forget the device, sign in with the passkey, approve the session | passkey | `0xfb78d4123879738a209e81794779ae39b988bd78ab526a3474b4ae316b824b` | 11 | 2.108 |
+| Move 1, Down | session key | `0x6ef9361f0c2434a6a778045fb6f04b2a1a5bbd58207c9b64a64ba4aa09cac0b` | 7.6 | 0.097 |
+| Move 2, Down | session key | `0x5c81a89683fda0c62897b85f7f5a5bbdebaa3567fae79ff780a970d1f276074` | 3.9 | 0.097 |
+| Move 3, Left | session key | `0x62f0ef6f7c0da62698e83ff94d3a6a7c6b2b4d1099f49871d26ac7a20d633bd` | 3.8 | 0.097 |
+| Move 4, Up | session key | `0x2936938c87c37c48bc712ede52e69d85e7b7a55dd99e0a3a8bcbe04ac293b25` | 6.3 | 0.097 |
+| Move 5, Right | session key | `0x3e5f1d0c97cf388b13f6f80fc5e7fa236433cb0d75801ab6aeda5f77e3204d3` | 5.0 | 0.097 |
+| Move 6, Down | session key | `0x4aed34e0f5e4abeb31f79c41c16fdffb36429730b125523b0dfac5467f6665b` | 6.3 | 0.097 |
+| Move 7, Left | session key | `0x4a23a0bf3e94e713b138a24133259aedab68e13cd64edd90ec493ef885b05ba` | 3.8 | 0.097 |
+| Move 8, Up | session key | `0x4f145e7b09c501b8a55fc22a4d984c839de79731903b819ae1c1074e7d71000` | 6.3 | 0.097 |
+| Move 9, Right (the chip says "session running out", Renew appears) | session key | `0x51ced8cf5ec08ee9af5f0ab4bd214fdc1c8ccce80e8131ad2a0f298ee421611` | 5.1 | 0.097 |
+| Renew the session | passkey | `0xb5e0f9dbf1d975e6ed4559bc84883f105862caff801176703402f39d6e6f14` | 12 | 2.081 |
+| Move 10, Down, on the renewed session | session key | `0x75ee46f4687363089919ef8c44c9efee08126fe522962d887ea686ec7737739` | 5.0 | 0.097 |
+| Move 11, Left | session key | `0x1a094dbb62703a3aafbd1c85f619845a27b84e3ede22814105d285772254a94` | 6.4 | 0.097 |
+
+Two things the numbers show. A move costs about 0.1 STRK because the session key is a Stark key and the account validates it with the native curve; the three passkey signatures cost about 2.1 STRK each because a WebAuthn assertion is two SHA-256 passes over the authenticator data and the client data, then a secp256r1 check through the syscall. Long sessions are what keep a game cheap: the 200-move, two-hour default means one passkey signature per couple of hours of play. And a backend that caps the fee it will pay per transaction has to leave room for those passkey transactions, not only for moves; this run needed a `wallet` ceiling above 2 STRK in the funding policy, and "Starknet fees are higher right now than Kamui will pay" is what the keychain shows when it is too low.
+
 ## What is deliberately small
 
 One model, one action, no spawn, no Torii indexer: the client reads the player's square with a single `call` to the `position` view. A real game adds models and actions to `world/src` and entries to `preset.json`; every new function a session may call gets a name and a description there, and `sponsored` says whether the game pays for it.
