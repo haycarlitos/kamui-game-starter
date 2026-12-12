@@ -22,8 +22,13 @@ const config = {
   explorerUrl: process.env.EXPLORER_URL ?? 'https://voyager.online/tx/',
   actions: required('ACTIONS_ADDRESS'),
   sponsorUrl: '/api/sponsor',
+  // What one approval covers. A renewal asks for the same again.
+  sessionHours: Number(process.env.SESSION_HOURS ?? 2),
+  sessionMoves: Number(process.env.SESSION_MOVES ?? 200),
 };
 if (!/^0x[0-9a-fA-F]{1,64}$/.test(config.actions)) throw new Error('ACTIONS_ADDRESS is not a hex address');
+if (!(config.sessionHours > 0 && config.sessionHours <= 24 * 30)) throw new Error('SESSION_HOURS must be a number of hours between 0 and 720');
+if (!(Number.isInteger(config.sessionMoves) && config.sessionMoves >= 2 && config.sessionMoves <= 100_000)) throw new Error('SESSION_MOVES must be a whole number from 2 to 100000');
 
 // The sponsor pays only for calls to the contract named in the game's preset. A preset that names
 // another deployment refuses every move for every player (CALL_NOT_SPONSORED), so check it here.
