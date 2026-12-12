@@ -10,7 +10,7 @@ export type Explained = {
 };
 
 const NOT_SET_UP = ['CALL_NOT_SPONSORED', 'UNKNOWN_APP_KEY', 'WRONG_CLASS', 'PRESETS_UNAVAILABLE', 'APP_AUTH_REQUIRED', 'SPONSOR_DISABLED', 'ACCOUNT_NOT_DEPLOYED'];
-const TOO_MANY = ['RATE_LIMITED', 'SPONSOR_CAP', 'FUNDING_CAP', 'ACCOUNT_BUDGET_SPENT', 'ACCOUNT_FUNDING_CAP', 'BUDGET_SPENT', 'FEE_ABOVE_CEILING'];
+const TOO_MANY = ['RATE_LIMITED', 'FUNDING_CAP', 'ACCOUNT_FUNDING_CAP', 'FEE_ABOVE_CEILING', 'FUNDING_FEE_CEILING'];
 const SERVER = ['INTERNAL', 'RPC_ERROR', 'UPSTREAM_UNAVAILABLE', 'PROVER_FAILED', 'no transaction hash in the answer'];
 /** The reverts that mean the session itself is over: expired, revoked, or its nonce range used by another copy. */
 const SESSION_OVER = ['now >= execute_before', 'invalid session', 'duplicated nonce'];

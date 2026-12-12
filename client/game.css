@@ -83,6 +83,8 @@ a { color: inherit; }
 .chip::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--k-mute); }
 .chip.live { color: var(--k-ok); }
 .chip.live::before { background: var(--k-ok); animation: breathe 2.4s ease-in-out infinite; }
+.chip.low { color: var(--k-warn); }
+.chip.low::before { background: var(--k-warn); }
 @keyframes breathe { 0%, 100% { box-shadow: 0 0 0 0 var(--k-ok-line); } 50% { box-shadow: 0 0 0 6px transparent; } }
 
 .hud { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }

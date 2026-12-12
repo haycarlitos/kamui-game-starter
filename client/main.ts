@@ -6,6 +6,7 @@
 import { RpcProvider, type Call } from 'starknet';
 import {
   beginConnect,
+  beginExtend,
   finishConnect,
   forgetConnection,
   isConnectionAlive,
@@ -26,6 +27,12 @@ type Direction = keyof typeof DIRECTIONS;
 const KEYS: Record<string, Direction> = { ArrowLeft: 'Left', ArrowRight: 'Right', ArrowUp: 'Up', ArrowDown: 'Down' };
 const ARROWS: Record<Direction, string> = { Left: '←', Right: '→', Up: '↑', Down: '↓' };
 const MAX_IN_FLIGHT = 6;
+/** What one approval covers: two hours and 200 moves. A renewal asks for the same again. */
+const SESSION_HOURS = 2;
+const SESSION_MOVES = 200;
+/** The session is "running out" under a tenth of either: the chip says so and Renew appears. */
+const LOW_MOVES = SESSION_MOVES / 10;
+const LOW_SECONDS = (SESSION_HOURS * 3600) / 10;
 /** Where the connection and the pending request are kept: it survives closing the tab. */
 const store = localStorage;
 
@@ -89,23 +96,31 @@ function target(from: Position, direction: Direction): Position {
   return { x: Math.min(BOARD - 1, Math.max(0, from.x + dx)), y: Math.min(BOARD - 1, Math.max(0, from.y + dy)), moves: from.moves };
 }
 
+/** The session the game asks for, new or renewed: the same terms each time, counted from now. */
+function sessionTerms() {
+  return {
+    keychainUrl: config.keychainUrl,
+    redirectUri: `${location.origin}/`,
+    appName: 'Kamui game starter',
+    validUntil: Math.floor(Date.now() / 1000) + SESSION_HOURS * 3600,
+    maxCalls: SESSION_MOVES,
+    // The reviewed preset names this scope in words; the calls are sent too for a keychain
+    // that does not know presets yet. Both say the same thing: move() on the actions contract.
+    preset: 'game-starter',
+    calls: [{ to: config.actions, entrypoint: 'move' }],
+  };
+}
+
 function connect() {
-  location.assign(
-    beginConnect(
-      {
-        keychainUrl: config.keychainUrl,
-        redirectUri: `${location.origin}/`,
-        appName: 'Kamui game starter',
-        validUntil: Math.floor(Date.now() / 1000) + 2 * 3600,
-        maxCalls: 200,
-        // The reviewed preset names this scope in words; the calls are sent too for a keychain
-        // that does not know presets yet. Both say the same thing: move() on the actions contract.
-        preset: 'game-starter',
-        calls: [{ to: config.actions, entrypoint: 'move' }],
-      },
-      store,
-    ),
-  );
+  location.assign(beginConnect(sessionTerms(), store));
+}
+
+/** Asks the keychain to renew the session the game holds: same key, fresh moves and time. One
+ * approval, and a redirect like connecting; if the player denies it, the current session stays. */
+function renew(connection: Connection) {
+  // Moves still in flight were signed under the current terms; a renewal would refuse them.
+  if (pending.length) { fx.notice('Wait for your moves to land, then renew'); return; }
+  location.assign(beginExtend(connection, sessionTerms(), store));
 }
 
 /** Where the piece is on chain, and where it will be once every move in flight lands. */
@@ -123,6 +138,39 @@ let confirming: Promise<unknown> = Promise.resolve();
 
 /** Calls left in the session, from where sessionCall got to in its nonces. */
 const movesLeft = (connection: Connection) => connection.session.maxCalls - (connection.session.nonces?.next ?? 0);
+const secondsLeft = (connection: Connection) => connection.session.validUntil - Math.floor(Date.now() / 1000);
+
+let renewButton: HTMLButtonElement | null = null;
+let lowTimer: ReturnType<typeof setInterval> | null = null;
+/** The chip is a live region: its text changes only when what it says changes, in coarse steps. */
+let chipText = '';
+
+/** Keeps the session chip true: live, running out (with Renew offered once), or ended at expiry.
+ * Called when the board loads, after every move is prepared, and every 30 seconds for the clock. */
+function refreshSession(connection: Connection) {
+  if (ended) return;
+  const moves = movesLeft(connection);
+  const seconds = secondsLeft(connection);
+  if (seconds <= 0) { endSession(connection); return; }
+  const lowOnMoves = moves <= LOW_MOVES;
+  const lowOnTime = seconds <= LOW_SECONDS;
+  if (!lowOnMoves && !lowOnTime) { if (chipText !== 'live') { chipText = 'live'; fx.session('live'); } return; }
+  const minutes = Math.ceil(seconds / 60);
+  const time = minutes > 10 ? 'about 12 minutes' : minutes > 5 ? 'under 10 minutes' : minutes > 2 ? 'under 5 minutes' : minutes > 1 ? 'under 2 minutes' : 'under a minute';
+  const left = lowOnMoves && (!lowOnTime || moves < minutes) ? `${plural(moves, 'move')} left` : `${time} left`;
+  const text = `session running out, ${left}`;
+  if (chipText !== text) { chipText = text; fx.session('low', text); }
+  if (renewButton) return;
+  renewButton = document.createElement('button');
+  renewButton.type = 'button';
+  renewButton.className = 'primary';
+  renewButton.textContent = 'Renew the session';
+  renewButton.title = 'One approval at the keychain: the same session, with fresh moves and time';
+  renewButton.onclick = () => renew(connection);
+  $('actions').prepend(renewButton);
+  fx.notice(`Your session is running out: ${left}. Renew it to keep playing without a break`);
+  log(`session running out: ${left}`);
+}
 
 function move(connection: Connection, direction: Direction) {
   if (ended) { fx.notice('Your session has ended. Connect again to keep playing'); return; }
@@ -142,6 +190,7 @@ function move(connection: Connection, direction: Direction) {
     const ready = await prepared;
     if (!ready) throw new Error(EXHAUSTED);
     fx.budget(movesLeft(connection));
+    refreshSession(connection);
     const start = performance.now();
     const transaction = await sponsor(config.sponsorUrl, ready.call);
     log(`${direction}: sent`, transaction);
@@ -174,6 +223,8 @@ function move(connection: Connection, direction: Direction) {
 function endSession(connection: Connection) {
   if (ended) return;
   ended = true;
+  if (lowTimer) clearInterval(lowTimer);
+  renewButton?.remove();
   forgetConnection(store);
   fx.budget(0);
   fx.session('ended');
@@ -238,7 +289,6 @@ async function ready(connection: Connection) {
   who.title = connection.account;
   fx.place(here);
   fx.budget(movesLeft(connection));
-  fx.session('live');
   fx.status(`You are at (${here.x}, ${here.y}) after ${plural(here.moves, 'move')}`);
   $('hint').hidden = false;
   log(`session is live; you are at (${here.x}, ${here.y}) after ${plural(here.moves, 'move')}`);
@@ -254,6 +304,8 @@ async function ready(connection: Connection) {
   };
   $('actions').replaceChildren(buildPad((direction) => move(connection, direction)), leave);
   onArrows((direction) => move(connection, direction));
+  refreshSession(connection);
+  lowTimer = setInterval(() => refreshSession(connection), 30_000);
 }
 
 function connectButton(label = 'Play with Kamui') {
@@ -313,19 +365,27 @@ if (new URLSearchParams(location.search).has('preview')) {
   log('preview: moves are pretend, nothing is sent');
 } else {
   let connection: Connection | null = null;
+  /** Said after the board loads, when a renewal was denied and the old session goes on. */
+  let kept: string | null = null;
   try {
     // The keychain answers in the URL fragment.
+    const before = loadConnection(store);
     const fresh = finishConnect(location.hash, store);
     if (fresh) {
       history.replaceState(null, '', '/');
-      log('the keychain approved the session');
+      log(before && before.session.publicKey === fresh.session.publicKey ? 'the keychain renewed the session' : 'the keychain approved the session');
     }
-    connection = fresh ?? loadConnection(store);
+    connection = fresh ?? before;
   } catch (error) {
     history.replaceState(null, '', '/');
     log(`not connected: ${(error as Error).message}`);
-    fx.status(explainKeychain(error), 'bad');
+    // A denied renewal leaves the stored session as it was: the player goes on with it.
+    connection = loadConnection(store);
+    if (connection) kept = `${explainKeychain(error)}. Your current session still works`;
+    else fx.status(explainKeychain(error), 'bad');
   }
-  if (connection) await open(connection);
-  else $('actions').replaceChildren(connectButton());
+  if (connection) {
+    await open(connection);
+    if (kept) fx.notice(kept);
+  } else $('actions').replaceChildren(connectButton());
 }

@@ -70,6 +70,8 @@ bun run start                      # http://localhost:5177
 
 Open the page, click "Play with Kamui", sign in at the keychain, approve the session. The approval names the game and the one function it may call. Back on the page, the arrow keys or the pad move your piece; the status line says what happened in words and the History keeps each transaction hash, linked to the explorer, with how long it took to confirm. The session is kept in the browser's `localStorage` and checked against the account at every load, so closing the tab does not ask for a new approval; "Disconnect" forgets it. The server refuses to start when `preset.json` does not name `ACTIONS_ADDRESS`, because the sponsor would then refuse every move.
 
+A session covers two hours and 200 moves. When under a tenth of either is left, the session chip says so ("session running out, 14 moves left") and a Renew button appears: one approval at the keychain, through `beginExtend`, gives the same session key fresh moves and time, and the game goes on. A denied renewal changes nothing; the current session runs to its end, and the page then offers Connect again.
+
 The client depends on the published SDK, `@starknetfoundation/kamui-sdk` 0.2.0 (on npm since 10 December 2026), with `starknet` 11.12.0 as its peer. The scripts in `scripts/` keep `starknet` 10.8.0: they never import the SDK, and they were verified with that version. Verified on 10 December 2026 against the Kamui `main` branch (keychain and backend at commit `968c348`): one session grant and six sponsored moves on mainnet, 7.2 to 7.5 seconds each.
 
 ### Make it yours
