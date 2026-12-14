@@ -3,17 +3,21 @@
 // the account at every load. Everything the player sees happen (piece, trail, burst, HUD, status
 // line, sounds) is fx.ts; the sentences for what went wrong are explain.ts; this file is the
 // Kamui and world logic only.
-import { RpcProvider, type Call } from 'starknet';
+import { RpcError, RpcProvider, type Call } from 'starknet';
 import {
   beginConnect,
   beginExtend,
+  checkSessionEnded,
   finishConnect,
   forgetConnection,
   isConnectionAlive,
   loadConnection,
+  renewedConnection,
+  saveConnection,
   sessionCall,
   sponsor,
   type Connection,
+  type KeyValueStore,
 } from '@starknetfoundation/kamui-sdk';
 import { EXHAUSTED, explain, explainKeychain } from './explain';
 import { DefaultFx, type GameFx, type Position } from './fx';
@@ -27,15 +31,34 @@ type Direction = keyof typeof DIRECTIONS;
 const KEYS: Record<string, Direction> = { ArrowLeft: 'Left', ArrowRight: 'Right', ArrowUp: 'Up', ArrowDown: 'Down' };
 const ARROWS: Record<Direction, string> = { Left: '←', Right: '→', Up: '↑', Down: '↓' };
 const MAX_IN_FLIGHT = 6;
-/** Where the connection and the pending request are kept: it survives closing the tab. */
-const store = localStorage;
+/** Where the connection and the pending request are kept: it survives closing the tab. A browser
+ * that blocks site storage (third-party context, "block all cookies") gets a memory store instead,
+ * so the page still works for as long as the tab is open. */
+function siteStore(): KeyValueStore {
+  try {
+    localStorage.setItem('kamui-game-probe', '1');
+    localStorage.removeItem('kamui-game-probe');
+    return localStorage;
+  } catch {
+    const memory = new Map<string, string>();
+    return { getItem: (key) => memory.get(key) ?? null, setItem: (key, value) => void memory.set(key, value), removeItem: (key) => void memory.delete(key) };
+  }
+}
+const store = siteStore();
+const STORAGE_BLOCKED = store !== localStorage;
 
 const $ = (id: string) => document.getElementById(id)!;
 const fx: GameFx = new DefaultFx();
 const config = await fetch('/config.json')
   .then((response) => (response.ok ? (response.json() as Promise<Config>) : Promise.reject(new Error(String(response.status)))))
   .catch((error: Error) => {
-    fx.status('The game could not load its settings. Reload the page, or tell whoever runs it', 'bad');
+    fx.status('The game could not load its settings. Reload the page, or tell whoever runs the game', 'bad');
+    const reload = document.createElement('button');
+    reload.type = 'button';
+    reload.className = 'primary';
+    reload.textContent = 'Reload';
+    reload.onclick = () => location.reload();
+    $('actions').replaceChildren(reload);
     throw error;
   });
 /** What one approval covers (the server's SESSION_HOURS and SESSION_MOVES; two hours and 200 moves by default). A renewal asks for the same again. */
@@ -44,7 +67,17 @@ const SESSION_MOVES = config.sessionMoves;
 /** The session is "running out" under a tenth of either: the chip says so and Renew appears. */
 const LOW_MOVES = Math.max(1, Math.floor(SESSION_MOVES / 10));
 const LOW_SECONDS = (SESSION_HOURS * 3600) / 10;
-const provider = new RpcProvider({ nodeUrl: config.rpcUrl });
+/** Every request to the node or the game gives up after a while: a hung answer must not hold a move slot for minutes. */
+const withDeadline = (ms: number) => (input: RequestInfo | URL, init?: RequestInit) => fetch(input, { ...init, signal: AbortSignal.timeout(ms) });
+// The server may hand out a path (its own /rpc relay) instead of a node URL.
+const provider = new RpcProvider({ nodeUrl: new URL(config.rpcUrl, location.href).href, baseFetch: withDeadline(15_000) });
+const sendToSponsor = withDeadline(20_000);
+/** How long a move may take to confirm before it is given up on: 48 polls, 2.5 s apart. Six moves
+ * in flight then ask the node about 2.5 times a second, which a public node allows. */
+const CONFIRM: Parameters<RpcProvider['waitForTransaction']>[1] = { retryInterval: 2500, retries: 48, errorStates: ['REVERTED'] };
+// Mainnet sometimes holds a transaction for minutes (a sequencer pause, a relayer nonce waiting on
+// an earlier one): after the two minutes above, a slower watch for eight more before giving up.
+const LATE: Parameters<RpcProvider['waitForTransaction']>[1] = { retryInterval: 10_000, retries: 48, errorStates: ['REVERTED'] };
 const started = performance.now();
 /** First 6 and last 4 of an address or a hash. */
 const short = (hex: string) => `${hex.slice(0, 6)}…${hex.slice(-4)}`;
@@ -77,7 +110,7 @@ async function retry<T>(read: () => Promise<T>, times = 2): Promise<T> {
     return await read();
   } catch (error) {
     if (!times) throw error;
-    fx.notice(explain(error).sentence);
+    fx.notice('Could not reach Starknet. Trying again');
     await new Promise((resolve) => setTimeout(resolve, 1000));
     return retry(read, times - 1);
   }
@@ -85,7 +118,9 @@ async function retry<T>(read: () => Promise<T>, times = 2): Promise<T> {
 
 async function position(player: string): Promise<Position> {
   // position(player) returns the Position model: player, x, y, moves.
-  const [, x, y, moves] = await provider.callContract({ contractAddress: config.actions, entrypoint: 'position', calldata: [player] });
+  const result = await provider.callContract({ contractAddress: config.actions, entrypoint: 'position', calldata: [player] });
+  if (result.length !== 4) throw new Error(`position() answered ${result.length} values, not a Position: check ACTIONS_ADDRESS`);
+  const [, x, y, moves] = result;
   return { x: Number(BigInt(x!)), y: Number(BigInt(y!)), moves: Number(BigInt(moves!)) };
 }
 
@@ -111,8 +146,15 @@ function sessionTerms() {
   };
 }
 
-function connect() {
-  location.assign(beginConnect(sessionTerms(), store));
+/** The keychain opens in this tab; until it does, the button that was clicked says so and takes no second click. */
+function leaveFor(button: HTMLButtonElement | null, what: string, url: string) {
+  if (button) { button.disabled = true; button.textContent = 'Opening the keychain'; }
+  fx.status(`Opening the keychain to ${what}`);
+  location.assign(url);
+}
+
+function connect(button: HTMLButtonElement | null = null) {
+  leaveFor(button, 'approve a session', beginConnect(sessionTerms(), store));
 }
 
 /** Asks the keychain to renew the session the game holds: same key, fresh moves and time. One
@@ -120,7 +162,7 @@ function connect() {
 function renew(connection: Connection) {
   // Moves still in flight were signed under the current terms; a renewal would refuse them.
   if (pending.length) { fx.notice('Wait for your moves to land, then renew'); return; }
-  location.assign(beginExtend(connection, sessionTerms(), store));
+  leaveFor(renewButton, 'renew the session', beginExtend(connection, sessionTerms(), store));
 }
 
 /** Where the piece is on chain, and where it will be once every move in flight lands. */
@@ -128,7 +170,7 @@ let here: Position = { x: 0, y: 0, moves: 0 };
 let ahead: Position = here;
 /** The moves in flight, oldest first: `ahead` is `here` with these applied. */
 const pending: Direction[] = [];
-/** Set once the session cannot send another move; the pad is disabled and a Connect again button shown. */
+/** Set once the session cannot send another move; the pad is disabled and a Start a new session button shown. */
 let ended = false;
 /** Session nonces are handed out one at a time (sessionCall remembers the next one), so moves are
  * prepared in order; sending and waiting for them overlaps, which is what makes rapid keys feel
@@ -138,7 +180,7 @@ let confirming: Promise<unknown> = Promise.resolve();
 
 /** Calls left in the session, from where sessionCall got to in its nonces. */
 const movesLeft = (connection: Connection) => connection.session.maxCalls - (connection.session.nonces?.next ?? 0);
-const secondsLeft = (connection: Connection) => connection.session.validUntil - Math.floor(Date.now() / 1000);
+const secondsLeft = (connection: Connection) => connection.session.validUntil - now();
 
 let renewButton: HTMLButtonElement | null = null;
 let lowTimer: ReturnType<typeof setInterval> | null = null;
@@ -156,11 +198,17 @@ function refreshSession(connection: Connection) {
   const lowOnTime = seconds <= LOW_SECONDS;
   if (!lowOnMoves && !lowOnTime) { if (chipText !== 'live') { chipText = 'live'; fx.session('live'); } return; }
   const minutes = Math.ceil(seconds / 60);
-  const time = minutes > 10 ? 'about 12 minutes' : minutes > 5 ? 'under 10 minutes' : minutes > 2 ? 'under 5 minutes' : minutes > 1 ? 'under 2 minutes' : 'under a minute';
-  const left = lowOnMoves && (!lowOnTime || moves < minutes) ? `${plural(moves, 'move')} left` : `${time} left`;
-  const text = `session running out, ${left}`;
-  if (chipText !== text) { chipText = text; fx.session('low', text); }
-  if (renewButton) return;
+  const time = minutes > 10 ? `about ${Math.ceil(minutes / 5) * 5} minutes` : minutes > 5 ? 'under 10 minutes' : minutes > 2 ? 'under 5 minutes' : minutes > 1 ? 'under 2 minutes' : 'under a minute';
+  const usedUp = moves <= 0 && !pending.length;
+  const left = usedUp ? 'no moves left' : lowOnMoves && (!lowOnTime || moves < minutes) ? `${plural(moves, 'move')} left` : `${time} left`;
+  const text = usedUp ? 'session used up, renew it' : `session running out, ${left}`;
+  if (chipText !== text) {
+    chipText = text;
+    fx.session('low', text);
+    // Every move is spent but the key is still good: the pad rests and the Renew button is the cheap way on.
+    if (usedUp) { fx.status('Your session used all its moves. Renew it to keep playing', 'bad'); setPad(false); }
+  }
+  if (renewButton) { if (usedUp) renewButton.focus(); return; }
   renewButton = document.createElement('button');
   renewButton.type = 'button';
   renewButton.className = 'primary';
@@ -173,13 +221,14 @@ function refreshSession(connection: Connection) {
 }
 
 function move(connection: Connection, direction: Direction) {
-  if (ended) { fx.notice('Your session has ended. Connect again to keep playing'); return; }
+  if (ended) { fx.notice('Your session has ended. Start a new session to keep playing'); return; }
+  if (now() >= connection.session.validUntil) { endSession(connection, 'Your session expired'); return; }
+  if (movesLeft(connection) <= 0 && !pending.length) { fx.notice('Your session used all its moves. Renew it to keep playing'); return; }
   if (pending.length >= MAX_IN_FLIGHT) { fx.notice('Wait for a move to land'); return; }
   const from = ahead;
   const to = target(ahead, direction);
   // The world would accept a step off the board and count it as a move: refuse it here, free.
   if (to.x === from.x && to.y === from.y) { fx.notice('You are at the edge'); return; }
-  if (Math.floor(Date.now() / 1000) >= connection.session.validUntil) { endSession(connection); return; }
   pending.push(direction);
   ahead = to;
   fx.sent(direction, from, to);
@@ -192,10 +241,33 @@ function move(connection: Connection, direction: Direction) {
     fx.budget(movesLeft(connection));
     refreshSession(connection);
     const start = performance.now();
-    const transaction = await sponsor(config.sponsorUrl, ready.call);
+    let transaction: string;
+    try {
+      transaction = await sponsor(config.sponsorUrl, ready.call, sendToSponsor);
+    } catch (error) {
+      // The sponsor refused before sending (a limit, a fee, a bad request): the nonce is still free
+      // on chain, so hand it back; otherwise every refusal would count as a move spent.
+      const nonces = connection.session.nonces;
+      if (!explain(error).maybeSent && nonces && nonces.next === ready.offset + 1) {
+        connection.session.nonces = { ...nonces, next: ready.offset };
+        saveConnection(connection, store);
+        fx.budget(movesLeft(connection));
+      }
+      throw error;
+    }
     log(`${direction}: sent`, transaction);
     // A reverted transaction is still accepted by the network: ask for it to count as a failure.
-    await provider.waitForTransaction(transaction, { retryInterval: 1000, errorStates: ['REVERTED'] });
+    await provider.waitForTransaction(transaction, CONFIRM)
+      .catch((error: Error) => {
+        if (!/timed-out/.test(error.message)) throw error;
+        log(`${direction}: not confirmed after 2 minutes, still watching`, transaction);
+        fx.notice('A move is taking longer than usual. Still watching it');
+        return provider.waitForTransaction(transaction, LATE);
+      })
+      .catch((error: Error & { response?: { failure_reason?: string } }) => {
+        if (error.response?.failure_reason) log(`${direction}: ${error.response.failure_reason}`, transaction);
+        throw error;
+      });
     return { transaction, seconds: (performance.now() - start) / 1000 };
   })();
   // Confirmations are reported in the order the keys were pressed, whatever order they land in.
@@ -208,10 +280,16 @@ function move(connection: Connection, direction: Direction) {
       fx.confirmed({ direction, tx: transaction, seconds, at: here });
       log(`${direction}: confirmed after ${seconds.toFixed(1)} s, now at (${here.x}, ${here.y}), ${plural(here.moves, 'move')}${read ? '' : ' (expected; the board could not be read)'}`);
     } catch (error) {
-      const { sentence, ended: over } = explain(error);
+      const { sentence, ended: over, maybeSent, collided } = explain(error);
       log(`${direction}: ${(error as Error).message}`);
-      fx.failed(sentence);
-      if (over) endSession(connection);
+      if (over) { await settleEnd(connection, sentence, direction); return; }
+      if (collided) {
+        // Another copy of this session (another tab) took the nonce: forget the hint, the next move reads it again.
+        connection.session.nonces = undefined;
+        saveConnection(connection, store);
+      }
+      fx.failed(sentence, direction);
+      if (maybeSent) rereadBoard(connection);
     } finally {
       pending.shift();
       ahead = pending.reduce(target, here);
@@ -219,8 +297,57 @@ function move(connection: Connection, direction: Direction) {
   });
 }
 
-/** The session is over (used up, expired, revoked): say so once, stop the pad, offer a way back. */
-function endSession(connection: Connection) {
+/** Seconds now, on the chain's clock: the device's clock corrected by the skew read at load. */
+let clockSkew = 0;
+const now = () => Math.floor(Date.now() / 1000) + clockSkew;
+
+function setPad(enabled: boolean) {
+  document.querySelectorAll<HTMLButtonElement>('#pad button:not(.blank)').forEach((key) => { key.disabled = !enabled; });
+}
+
+/** A move that may have reached the network despite an error: once nothing else is in flight, the
+ * board is read again and the piece put where the chain says, so the next move starts from the truth. */
+let rereading = false;
+function rereadBoard(connection: Connection) {
+  if (rereading) return;
+  rereading = true;
+  setTimeout(async () => {
+    rereading = false;
+    if (pending.length) { rereadBoard(connection); return; }
+    const read = await position(connection.account).catch(() => null);
+    if (!read || pending.length) return;
+    if (read.x !== here.x || read.y !== here.y || read.moves !== here.moves) log(`board re-read: at (${read.x}, ${read.y}) after ${plural(read.moves, 'move')}`);
+    here = ahead = read;
+    fx.place(here);
+  }, 8000);
+}
+
+/** The account refused the session. Before ending it here, ask the chain why: a renewal made in
+ * another tab reads the same way, and then this tab carries on with the renewed session. */
+async function settleEnd(connection: Connection, sentence: string, direction: Direction) {
+  const end = await checkSessionEnded(connection, provider, now()).catch(() => null);
+  if (end?.reason === 'replaced') {
+    const renewed = renewedConnection(connection, store);
+    if (renewed) {
+      Object.assign(connection, renewed);
+      fx.failed('That move used the old session. It was renewed in another tab; press again', direction);
+      fx.budget(movesLeft(connection));
+      return;
+    }
+  }
+  if (end === null) {
+    // The chain still holds the session: the refusal was this move's, not the session's.
+    connection.session.nonces = undefined;
+    saveConnection(connection, store);
+    fx.failed(sentence, direction);
+    return;
+  }
+  const why = end.reason === 'expired' ? 'Your session expired' : end.reason === 'owners-changed' ? 'Your session ended because the devices on your account changed' : end.reason === 'revoked' || end.reason === 'all-revoked' ? 'Your session was revoked at the keychain' : 'Your session has ended';
+  endSession(connection, why);
+}
+
+/** The session is over (expired, revoked, replaced by something else): say so once, stop the pad, offer a way back. */
+function endSession(connection: Connection, why = 'Your session has ended') {
   if (ended) return;
   ended = true;
   if (lowTimer) clearInterval(lowTimer);
@@ -228,11 +355,13 @@ function endSession(connection: Connection) {
   forgetConnection(store);
   fx.budget(0);
   fx.session('ended');
-  fx.status('Your session has ended. Connect again to keep playing', 'bad');
+  fx.status(`${why}. Start a new session to keep playing`, 'bad');
   $('who').textContent = '';
   $('hint').hidden = true;
-  document.querySelectorAll<HTMLButtonElement>('#pad button').forEach((key) => { key.disabled = true; });
-  $('actions').append(connectButton('Connect again'));
+  setPad(false);
+  const again = connectButton('Start a new session');
+  $('actions').append(again);
+  again.focus();
   log(`session ended for ${short(connection.account)}`);
 }
 
@@ -274,31 +403,52 @@ function onArrows(onMove: (direction: Direction) => void) {
 }
 
 async function ready(connection: Connection) {
+  // The keychain signed the session for one network; the game must read and write the same one.
+  const chain = await provider.getChainId();
+  if (BigInt(chain) !== BigInt(connection.chainId)) {
+    log(`network mismatch: the session is for ${connection.chainId}, the game's node answers ${chain}`);
+    fx.session('ended');
+    fx.status('The keychain signed you in on a different Starknet network than this game uses. Tell whoever runs the game', 'bad');
+    $('actions').replaceChildren(connectButton('Try again'));
+    return;
+  }
   if (!(await isConnectionAlive(connection, provider))) {
     log('the session no longer exists on the account (it ends when the account changes owners, or when it expires)');
     forgetConnection(store);
     fx.session('ended');
-    fx.status('Your session has ended. Connect again to keep playing', 'bad');
+    fx.status('Your session has ended. Start a new session to keep playing', 'bad');
     $('who').textContent = '';
-    $('actions').replaceChildren(connectButton('Connect again'));
+    $('actions').replaceChildren(connectButton('Start a new session'));
     return;
   }
+  // The session's deadline is on the chain's clock; a device minutes off would end it early or late.
+  const block = await provider.getBlockWithTxHashes('latest').catch(() => null);
+  if (block && 'timestamp' in block) clockSkew = block.timestamp - Math.floor(Date.now() / 1000);
   here = ahead = await position(connection.account);
   const who = $('who');
   who.textContent = `Playing as ${short(connection.account)}`;
   who.title = connection.account;
   fx.place(here);
   fx.budget(movesLeft(connection));
-  fx.status(`You are at (${here.x}, ${here.y}) after ${plural(here.moves, 'move')}`);
+  fx.status(here.moves ? `You are at (${here.x}, ${here.y}) after ${plural(here.moves, 'move')}` : 'Welcome. Use the arrow keys or the pad to make your first move');
   $('hint').hidden = false;
   log(`session is live; you are at (${here.x}, ${here.y}) after ${plural(here.moves, 'move')}`);
+  if (STORAGE_BLOCKED) fx.notice('Your browser blocks site storage: the session will not survive closing this tab');
 
+  // Forgets the key on this device; the session itself lasts until it expires. Two clicks, so a
+  // thumb slipping off the pad does not cost the player a new approval.
   const leave = document.createElement('button');
   leave.type = 'button';
   leave.className = 'quiet';
-  leave.textContent = 'Disconnect';
-  leave.title = 'Forgets the session on this device; moves already sent still land';
+  leave.textContent = 'Forget this session';
+  leave.title = 'Forgets the session on this device only; moves already sent still land';
+  let armed: ReturnType<typeof setTimeout> | null = null;
   leave.onclick = () => {
+    if (!armed) {
+      leave.textContent = 'Forget this session? Click again';
+      armed = setTimeout(() => { armed = null; leave.textContent = 'Forget this session'; }, 4000);
+      return;
+    }
     forgetConnection(store);
     location.assign('/');
   };
@@ -313,7 +463,7 @@ function connectButton(label = 'Play with Kamui') {
   node.type = 'button';
   node.className = 'primary';
   node.textContent = label;
-  node.onclick = connect;
+  node.onclick = () => connect(node);
   return node;
 }
 
@@ -325,7 +475,8 @@ async function open(connection: Connection) {
     await ready(connection);
   } catch (error) {
     log(`could not load the board: ${(error as Error).message}`);
-    fx.status('Could not reach Starknet. Your session is kept on this device', 'bad');
+    const misplaced = error instanceof RpcError && (error.isType('CONTRACT_NOT_FOUND') || error.isType('ENTRYPOINT_NOT_FOUND'));
+    fx.status(misplaced ? "The game's contract is not where its settings say. Tell whoever runs the game" : 'Could not reach Starknet. Your session is kept on this device', 'bad');
     const again = document.createElement('button');
     again.type = 'button';
     again.className = 'primary';
@@ -336,6 +487,8 @@ async function open(connection: Connection) {
 }
 
 fx.mount($('board'), BOARD);
+// GAME_PANEL=compact (server env): the History starts open so a 9:16 viewport shows board and log together.
+if (document.documentElement.dataset.panel === 'compact') ($('logbox') as HTMLDetailsElement).open = true;
 
 /** ?preview: the page with a piece and the pad, nothing on chain. For restyling without a session. */
 if (new URLSearchParams(location.search).has('preview')) {
@@ -365,27 +518,31 @@ if (new URLSearchParams(location.search).has('preview')) {
   log('preview: moves are pretend, nothing is sent');
 } else {
   let connection: Connection | null = null;
-  /** Said after the board loads, when a renewal was denied and the old session goes on. */
-  let kept: string | null = null;
+  /** Said after the board loads: a renewal denied (the old session goes on), or the approval that just happened. */
+  let afterLoad: string | null = null;
+  /** A stored connection that cannot be read (an older format, a damaged value) counts as none. */
+  const stored = () => { try { return loadConnection(store); } catch { forgetConnection(store); return null; } };
   try {
     // The keychain answers in the URL fragment.
-    const before = loadConnection(store);
+    const before = stored();
     const fresh = finishConnect(location.hash, store);
     if (fresh) {
       history.replaceState(null, '', '/');
-      log(before && before.session.publicKey === fresh.session.publicKey ? 'the keychain renewed the session' : 'the keychain approved the session');
+      const renewed = Boolean(before && before.session.publicKey === fresh.session.publicKey);
+      log(renewed ? 'the keychain renewed the session' : 'the keychain approved the session');
+      afterLoad = renewed ? 'Session renewed' : 'Session approved. You are in';
     }
     connection = fresh ?? before;
   } catch (error) {
     history.replaceState(null, '', '/');
     log(`not connected: ${(error as Error).message}`);
     // A denied renewal leaves the stored session as it was: the player goes on with it.
-    connection = loadConnection(store);
-    if (connection) kept = `${explainKeychain(error)}. Your current session still works`;
+    connection = stored();
+    if (connection) afterLoad = `${explainKeychain(error)}. Your current session still works`;
     else fx.status(explainKeychain(error), 'bad');
   }
   if (connection) {
     await open(connection);
-    if (kept) fx.notice(kept);
+    if (afterLoad && !ended) fx.notice(afterLoad);
   } else $('actions').replaceChildren(connectButton());
 }

@@ -7,7 +7,7 @@
 // Scarb writes the CASM itself (`casm = true` in world/Scarb.toml), so this script declares with it.
 //
 // Environment (export them in the shell that runs this, never in a file of the repo):
-//   DEPLOYER_ADDRESS, DEPLOYER_PRIVATE_KEY   a funded account (mainnet: about 120 STRK of declares;
+//   DEPLOYER_ADDRESS, DEPLOYER_PRIVATE_KEY   a funded account (mainnet: the reference deployment cost 102 STRK;
 //                                            devnet: one of its prefunded accounts)
 //   STARKNET_RPC_URL                         a JSON-RPC v0.9 or v0.10 endpoint of that chain
 //   ESTIMATE_RPC_URL (optional)              an endpoint that estimates declares, if yours refuses
@@ -93,9 +93,17 @@ const actionsClass = await declareClass('actions');
 const positionClass = await declareClass('m_Position');
 const movedClass = await declareClass('e_Moved');
 
-// 2. The world. Its constructor takes nothing; the deployer becomes its owner.
+// 2. The world. Its constructor takes nothing; the deployer becomes its owner. The address does not
+// depend on who deploys (UDC with unique = false deploys from zero), so a run that sent the deploy
+// and died before writing the state file finds the world on chain and goes on.
+const salt = shortString.encodeShortString(SEED);
+const predictedWorld = hash.calculateContractAddressFromHash(salt, worldClass, [], 0);
+if (!state.world && (await provider.getClassHashAt(predictedWorld).then(() => true, () => false))) {
+  state.world = predictedWorld;
+  await save();
+  console.log(`world already at ${predictedWorld}`);
+}
 if (!state.world) {
-  const salt = shortString.encodeShortString(SEED);
   const { contract_address, transaction_hash } = await deployer.deployContract({ classHash: worldClass, salt, unique: false, constructorCalldata: [] });
   state.world = contract_address;
   await record(`deploy world at ${contract_address}`, transaction_hash);
@@ -110,6 +118,13 @@ const actionsSelector = selectorFromNames(NAMESPACE, 'actions');
 const contractSalt = poseidon([shortString.encodeShortString(SEED), actionsSelector]);
 // The world deploys the contract itself: deploy_syscall(class, salt, [], deploy_from_zero=false).
 const actions = hash.calculateContractAddressFromHash(contractSalt, actionsClass, [], world);
+// Same recovery for the registration batch: if the grant is already on chain, it landed.
+if (!state.registered && (await provider.callContract({ contractAddress: world, entrypoint: 'is_writer', calldata: [nsSelector, actions] }).then((r) => BigInt(r[0]!) === 1n, () => false))) {
+  state.registered = true;
+  state.actions = actions;
+  await save();
+  console.log('resources already registered');
+}
 if (!state.registered) {
   const calls: Call[] = [
     { contractAddress: world, entrypoint: 'register_namespace', calldata: ns },

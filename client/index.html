@@ -4,6 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Kamui game starter</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%230c0c4f'/%3E%3Cg fill='%23a1a1d6' opacity='.5'%3E%3Crect x='2' y='2' width='3' height='3' rx='.6'/%3E%3Crect x='6.5' y='2' width='3' height='3' rx='.6'/%3E%3Crect x='11' y='2' width='3' height='3' rx='.6'/%3E%3Crect x='2' y='6.5' width='3' height='3' rx='.6'/%3E%3Crect x='11' y='6.5' width='3' height='3' rx='.6'/%3E%3Crect x='2' y='11' width='3' height='3' rx='.6'/%3E%3Crect x='6.5' y='11' width='3' height='3' rx='.6'/%3E%3Crect x='11' y='11' width='3' height='3' rx='.6'/%3E%3C/g%3E%3Crect x='6.5' y='6.5' width='3' height='3' rx='.6' fill='%2373d8ff'/%3E%3C/svg%3E" />
     <!-- theme.css holds every colour, size and motion token; game.css the layout and effects. -->
     <link rel="stylesheet" href="/theme.css" />
     <link rel="stylesheet" href="/game.css" />
@@ -13,9 +14,9 @@
       <header class="top">
         <div class="brand">
           <h1>Kamui game starter</h1>
-          <p class="note">A 16 by 16 board on Starknet. Sign in once; every move after that is signed for you and paid by the game.</p>
+          <p class="note">A 16 by 16 board on Starknet. Sign in once with Kamui, the Starknet keychain; every move after that is signed for you and paid by the game.</p>
         </div>
-        <button id="sound" class="icon" type="button" title="Sound on" aria-label="Sound on" aria-pressed="true" hidden>&#9835; <span>On</span></button>
+        <button id="sound" class="icon" type="button" title="Sound on" aria-label="Sound on" aria-pressed="true" hidden>&#9835; <span>Sound on</span></button>
       </header>
 
       <section class="stage" aria-label="Board">
@@ -35,16 +36,16 @@
              reliably announced) and fx.ts only ever replaces their text. #announce is polite and coalesced
              (at most one update per 1.5 s, the latest state wins); #alert is for failures, said at once. -->
         <section id="hud" class="hud" hidden>
-          <div class="stat"><span class="label">Moves</span><span class="value" id="hud-moves">0</span></div>
+          <div class="stat"><span class="label">Moves made</span><span class="value" id="hud-moves">0</span></div>
           <div class="stat"><span class="label">Moves left</span><span class="value" id="hud-left">0</span></div>
           <div class="stat"><span class="label">Streak</span><span class="value" id="hud-streak">0</span></div>
-          <div class="stat"><span class="label">Last confirm</span><span class="value" id="hud-time">0.0<small> s</small></span></div>
+          <div class="stat"><span class="label">Last move</span><span class="value" id="hud-time">0.0<small> s</small></span></div>
         </section>
         <p class="sr-only" id="announce" role="status" aria-live="polite" aria-atomic="true"></p>
         <p class="sr-only" id="alert" role="alert" aria-live="assertive" aria-atomic="true"></p>
         <p class="status" id="status"></p>
         <div id="actions"></div>
-        <p class="hint" id="hint" hidden>Arrow keys or the pad move your piece. Each move is confirmed on Starknet in a few seconds; up to six can be on their way at once.</p>
+        <p class="hint" id="hint" hidden>Tap the pad, or use the arrow keys, to move your piece. Each move is confirmed on Starknet in a few seconds; up to six can be on their way at once.</p>
         <details id="logbox">
           <summary>History</summary>
           <div id="log"></div>

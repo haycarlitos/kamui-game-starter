@@ -2,22 +2,30 @@
 //
 //   bun run server.ts        http://localhost:5177
 //
-// It serves the page, hands the browser the public configuration, and proxies /api to the Kamui
-// backend with this game's sponsorship credentials attached, so the browser never holds them.
+// It serves the page, hands the browser the public configuration, proxies /api/sponsor to the
+// Kamui backend with this game's sponsorship credentials attached, and relays /rpc to the node,
+// so the browser never holds the credentials or a node URL that carries a key.
 import { proxyHeaders } from './proxy';
 
 const PORT = Number(process.env.PORT ?? 5177);
-const API = process.env.API_URL ?? 'http://localhost:3000';
+if (!Number.isInteger(PORT) || PORT <= 0 || PORT > 65535) throw new Error('PORT must be a port number');
+const API = (process.env.API_URL ?? 'http://localhost:3000').replace(/\/+$/, '');
 const required = (name: string) => {
   const value = process.env[name];
   if (!value) throw new Error(`${name} is not set (see .env.example)`);
   return value;
 };
+const RPC_URL = required('RPC_URL');
+/** Requests to the node or the backend that get no answer in this long are given up on. */
+const UPSTREAM_TIMEOUT_MS = 30_000;
+/** A session call is a few hundred felts; nothing the browser sends here is bigger than this. */
+const MAX_BODY_BYTES = 64 * 1024;
 
-// Public values only.
+// Public values only. The browser reads the chain through this server's /rpc relay unless
+// RPC_PUBLIC_URL names a node it may call directly (a keyless public endpoint).
 const config = {
   keychainUrl: process.env.KEYCHAIN_URL ?? 'http://localhost:5173',
-  rpcUrl: required('RPC_URL'),
+  rpcUrl: process.env.RPC_PUBLIC_URL || '/rpc',
   // Where a transaction hash in the log links to. Voyager mainnet by default.
   explorerUrl: process.env.EXPLORER_URL ?? 'https://voyager.online/tx/',
   actions: required('ACTIONS_ADDRESS'),
@@ -48,6 +56,11 @@ const sponsorToken = process.env.SPONSOR_SERVER_TOKEN || undefined;
 const sponsorAppKey = process.env.SPONSOR_APP_KEY || undefined;
 if (sponsorAppKey && !/^[A-Za-z0-9_-]{16,64}$/.test(sponsorAppKey)) throw new Error('SPONSOR_APP_KEY is malformed');
 if (sponsorToken && !sponsorAppKey) throw new Error('SPONSOR_SERVER_TOKEN needs SPONSOR_APP_KEY');
+if (!sponsorToken && !/^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:|\/|$)/.test(API)) {
+  console.warn('SPONSOR_SERVER_TOKEN is empty and API_URL is not local: a hosted backend answers APP_AUTH_REQUIRED to every move');
+}
+// GAME_PANEL=compact hides the pad (arrow keys still move) and opens History, for 9:16 recordings and demos.
+const panel = process.env.GAME_PANEL === 'compact' ? 'compact' : 'full';
 
 const build = await Bun.build({ entrypoints: [`${import.meta.dir}/main.ts`], target: 'browser' });
 if (!build.success) {
@@ -57,28 +70,50 @@ if (!build.success) {
 const script = await build.outputs[0]!.text();
 // KAMUI_THEME picks auto (the device's setting, the default), dark or light, as the keychain does.
 const theme = ['auto', 'dark', 'light'].includes(process.env.KAMUI_THEME ?? '') ? process.env.KAMUI_THEME! : 'auto';
-const page = (await Bun.file(`${import.meta.dir}/index.html`).text()).replace('data-theme="auto"', `data-theme="${theme}"`);
+const page = (await Bun.file(`${import.meta.dir}/index.html`).text()).replace('data-theme="auto"', `data-theme="${theme}" data-panel="${panel}"`);
 const styles: Record<string, string> = {
   '/theme.css': await Bun.file(`${import.meta.dir}/theme.css`).text(),
   '/game.css': await Bun.file(`${import.meta.dir}/game.css`).text(),
 };
 
+/** Forwards one JSON POST upstream and answers with its status and JSON body only: no upstream
+ * headers, no HTML error pages, and a code the client's explain.ts knows when upstream is silent. */
+async function relay(upstreamUrl: string, headers: Record<string, string>, body: string): Promise<Response> {
+  let upstream: Response;
+  try {
+    upstream = await fetch(upstreamUrl, { method: 'POST', headers, body, signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS) });
+  } catch {
+    return Response.json({ error: 'UPSTREAM_UNAVAILABLE' }, { status: 502 });
+  }
+  const responseHeaders: Record<string, string> = { 'content-type': 'application/json' };
+  const retryAfter = upstream.headers.get('retry-after');
+  if (retryAfter) responseHeaders['retry-after'] = retryAfter;
+  return new Response(upstream.body, { status: upstream.status, headers: responseHeaders });
+}
+
 Bun.serve({
   port: PORT,
   idleTimeout: 120,
+  development: false,
+  maxRequestBodySize: MAX_BODY_BYTES,
+  error: () => Response.json({ error: 'INTERNAL' }, { status: 500 }),
   async fetch(request, server) {
     const url = new URL(request.url);
     if (url.pathname === '/main.js') return new Response(script, { headers: { 'content-type': 'text/javascript' } });
     if (url.pathname === '/config.json') return Response.json(config);
     if (url.pathname in styles) return new Response(styles[url.pathname], { headers: { 'content-type': 'text/css; charset=utf-8' } });
-    if (url.pathname.startsWith('/api/')) {
-      return fetch(`${API}${url.pathname.slice(4)}`, {
-        method: request.method,
-        headers: proxyHeaders(request, server.requestIP(request)?.address, sponsorToken, sponsorAppKey),
-        body: request.method === 'GET' ? undefined : await request.text(),
-      });
+    if (url.pathname === '/api/sponsor') {
+      if (request.method !== 'POST') return Response.json({ error: 'METHOD_NOT_ALLOWED' }, { status: 405 });
+      return relay(`${API}/sponsor`, proxyHeaders(request, server.requestIP(request)?.address, sponsorToken, sponsorAppKey), await request.text());
     }
+    if (url.pathname === '/rpc') {
+      // The node, through this server: the browser never sees RPC_URL. JSON-RPC is POST only.
+      if (request.method !== 'POST') return Response.json({ error: 'METHOD_NOT_ALLOWED' }, { status: 405 });
+      return relay(RPC_URL, { 'content-type': 'application/json' }, await request.text());
+    }
+    if (url.pathname.startsWith('/api/')) return Response.json({ error: 'NOT_FOUND' }, { status: 404 });
     if (url.pathname === '/') return new Response(page, { headers: { 'content-type': 'text/html; charset=utf-8' } });
+    if (url.pathname === '/favicon.ico') return new Response(null, { status: 204 });
     return new Response('not found', { status: 404 });
   },
 });

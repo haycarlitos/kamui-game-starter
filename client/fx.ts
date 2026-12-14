@@ -16,7 +16,7 @@ export interface GameFx {
   /** The chain confirmed the move. */
   confirmed(outcome: Outcome): void;
   /** The move did not happen. `sentence` is what the player reads (explain.ts). */
-  failed(sentence: string): void;
+  failed(sentence: string, direction?: string): void;
   /** Nothing was sent and nothing failed: the cap, an edge, a retry. Said, not punished. */
   notice(sentence: string): void;
   /** The status line in the panel: the last outcome in words. Announced to assistive tech too: a
@@ -79,7 +79,7 @@ class Announcer {
     if (!node) return;
     const parts: string[] = [];
     if (this.sentence !== this.said.sentence) parts.push(this.sentence);
-    if (this.left !== null && this.left !== this.said.left) parts.push(`${this.left} moves left`);
+    if (this.left !== null && this.left !== this.said.left) parts.push(`${this.left} ${this.left === 1 ? 'move' : 'moves'} left`);
     this.said = { sentence: this.sentence, left: this.left };
     if (!parts.length) return;
     this.flushed = performance.now();
@@ -87,13 +87,17 @@ class Announcer {
   }
 }
 
+/* The sound preference, kept where the browser allows it; a browser that blocks storage simply forgets it. */
+function remembered(key: string): string | null { try { return localStorage.getItem(key); } catch { return null; } }
+function remember(key: string, value: string) { try { localStorage.setItem(key, value); } catch { /* not kept */ } }
+
 /* Sound: short synthesised tones, no assets. Off when the player says so (remembered). */
 class Blips {
   private ctx: AudioContext | null = null;
-  enabled = localStorage.getItem('kamui-game-sound') !== 'off';
+  enabled = remembered('kamui-game-sound') !== 'off';
   toggle(): boolean {
     this.enabled = !this.enabled;
-    localStorage.setItem('kamui-game-sound', this.enabled ? 'on' : 'off');
+    remember('kamui-game-sound', this.enabled ? 'on' : 'off');
     return this.enabled;
   }
   private tone(freq: number, at: number, dur: number, type: OscillatorType = 'sine', gain = 0.06) {
@@ -163,7 +167,7 @@ export class DefaultFx implements GameFx {
         sound.setAttribute('aria-pressed', String(on));
         sound.setAttribute('aria-label', on ? 'Sound on' : 'Sound off');
         sound.title = on ? 'Sound on' : 'Sound off';
-        sound.innerHTML = `&#9835; <span>${on ? 'On' : 'Off'}</span>`;
+        sound.innerHTML = `&#9835; <span>Sound ${on ? 'on' : 'off'}</span>`;
       };
       sound.hidden = false;
       show(this.blips.enabled);
@@ -228,15 +232,16 @@ export class DefaultFx implements GameFx {
     streak.classList.toggle('hot', this.streak >= 3);
     this.bump('hud-streak');
     // The status line gets the final numbers once (and the announcer coalesces them); the HUD count animates without a live region.
-    this.status(`Moved ${direction.toLowerCase()} in ${time}. ${at.moves} moves`, 'ok');
+    this.status(`Moved ${direction.toLowerCase()} in ${time}. ${at.moves} ${at.moves === 1 ? 'move' : 'moves'} so far`, 'ok');
     this.toast(`+1 in ${time}`, at);
     this.burst(at, this.streak >= 5 ? 48 : 26);
     this.blips.confirmed(this.streak);
     navigator.vibrate?.(this.streak >= 3 ? [12, 40, 12] : 12);
   }
 
-  failed(sentence: string) {
+  failed(sentence: string, direction?: string) {
     this.inFlight = Math.max(0, this.inFlight - 1);
+    if (direction) this.press(direction, false);
     if (!this.inFlight) { this.clearGhost(); this.piece.classList.remove('pending'); }
     this.streak = 0;
     $('hud-streak')!.textContent = '0';
@@ -399,6 +404,6 @@ export class DefaultFx implements GameFx {
 export class QuietFx extends DefaultFx {
   override confirmed(outcome: Outcome) {
     this.place(outcome.at);
-    this.status(`Moved ${outcome.direction.toLowerCase()} in ${outcome.seconds.toFixed(1)} s. ${outcome.at.moves} moves`, 'ok');
+    this.status(`Moved ${outcome.direction.toLowerCase()} in ${outcome.seconds.toFixed(1)} s. ${outcome.at.moves} ${outcome.at.moves === 1 ? 'move' : 'moves'} so far`, 'ok');
   }
 }

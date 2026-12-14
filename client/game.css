@@ -120,7 +120,8 @@ button.quiet { border-color: transparent; background: transparent; color: var(--
 button.quiet:hover { color: var(--k-ink); transform: none; }
 #pad { display: grid; grid-template-columns: repeat(3, 64px); grid-template-rows: repeat(3, 56px); gap: 6px; }
 /* Every key stays at least 44 by 44 CSS pixels, the touch target floor, whatever the grid below says. */
-#pad button { padding: 0; min-width: 44px; min-height: 44px; border-radius: 12px; font-size: 20px; }
+/* A filled key on the panel's surface: the boundary reads at over 3:1 in both themes without touching the shared tokens. */
+#pad button { padding: 0; min-width: 44px; min-height: 44px; border-radius: 12px; font-size: 20px; background: var(--k-surface-2); }
 #pad button.blank { visibility: hidden; }
 #pad button.pressed, #pad button:active { background: var(--k-gradient); color: var(--k-on-accent); border-color: transparent; transform: scale(0.96); }
 
@@ -138,6 +139,8 @@ details[open] summary::after { content: '\2212'; }
 
 @media (max-width: 900px) {
   .app { grid-template-columns: minmax(0, 1fr); grid-template-areas: 'top' 'stage' 'panel'; gap: 16px; padding: 20px 16px 40px; }
+  /* Phones have no arrow keys: the pad stays within reach while the board scrolls above it. */
+  #actions { position: sticky; bottom: 8px; z-index: 1; background: var(--k-surface); padding-bottom: 8px; }
   .panel { position: static; }
   .stage { max-width: none; }
 }
@@ -162,4 +165,14 @@ details[open] summary::after { content: '\2212'; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
+}
+
+/* GAME_PANEL=compact (server env): the pad is hidden (arrow keys still move) and History starts
+   open, so a 9:16 viewport shows the board and the log together. For recordings and demos. */
+html[data-panel='compact'] #pad { display: none; }
+html[data-panel='compact'] #hint { display: none; }
+@media (max-width: 900px) {
+  /* One column: a slightly smaller board leaves the log its own room below. */
+  html[data-panel='compact'] .stage { max-width: 440px; margin-inline: auto; width: 100%; }
+  html[data-panel='compact'] #log { max-height: 120px; }
 }
