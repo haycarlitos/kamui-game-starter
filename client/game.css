@@ -32,7 +32,8 @@ a { color: inherit; }
 .icon[aria-pressed="true"] { color: var(--k-ink); border-color: var(--k-line-strong); }
 
 /* The stage: the board fills its column, square, with the piece, particles and toasts over it. */
-.stage { grid-area: stage; position: relative; width: 100%; max-width: 680px; justify-self: center; }
+/* The board never runs below the fold: on a 720 px tall screen it would otherwise end near y 820. */
+.stage { grid-area: stage; position: relative; width: 100%; max-width: 680px; max-width: min(680px, calc(100svh - 180px)); justify-self: center; }
 #board {
   position: relative; display: grid; grid-template-columns: repeat(var(--g-size, 16), minmax(0, 1fr)); gap: var(--g-gap);
   padding: var(--g-pad); border: 1px solid var(--k-line); border-radius: var(--k-radius-l); background: var(--k-surface); box-shadow: var(--k-shadow);
