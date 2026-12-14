@@ -55,7 +55,7 @@ export function explain(error: unknown): Explained {
   if (fromSponsor && FETCH_FAILED.test(code)) return { sentence: 'Could not reach the game. The board will be checked', ended: false, maybeSent: true };
   if (error instanceof RpcError || FETCH_FAILED.test(message) || name === 'SyntaxError') return { sentence: 'Could not reach Starknet. The board will be checked', ended: false, maybeSent: true };
   if (/^\d{3}$/.test(code)) return failed("The game's server is having trouble. Try again in a moment");
-  if (/timed-out|TTL|evicted/.test(message)) return failed('The move did not confirm in time. Check History for its link');
+  if (/timed-out|TTL|evicted/.test(message)) return failed('The move did not confirm in ten minutes. Check History for its link');
   return failed('The move did not go through');
 }
 

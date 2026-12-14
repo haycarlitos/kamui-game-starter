@@ -75,6 +75,9 @@ const sendToSponsor = withDeadline(20_000);
 /** How long a move may take to confirm before it is given up on: 48 polls, 2.5 s apart. Six moves
  * in flight then ask the node about 2.5 times a second, which a public node allows. */
 const CONFIRM: Parameters<RpcProvider['waitForTransaction']>[1] = { retryInterval: 2500, retries: 48, errorStates: ['REVERTED'] };
+// Mainnet sometimes holds a transaction for minutes (a sequencer pause, a relayer nonce waiting on
+// an earlier one): after the two minutes above, a slower watch for eight more before giving up.
+const LATE: Parameters<RpcProvider['waitForTransaction']>[1] = { retryInterval: 10_000, retries: 48, errorStates: ['REVERTED'] };
 const started = performance.now();
 /** First 6 and last 4 of an address or a hash. */
 const short = (hex: string) => `${hex.slice(0, 6)}…${hex.slice(-4)}`;
@@ -254,10 +257,17 @@ function move(connection: Connection, direction: Direction) {
     }
     log(`${direction}: sent`, transaction);
     // A reverted transaction is still accepted by the network: ask for it to count as a failure.
-    await provider.waitForTransaction(transaction, CONFIRM).catch((error: Error & { response?: { failure_reason?: string } }) => {
-      if (error.response?.failure_reason) log(`${direction}: ${error.response.failure_reason}`, transaction);
-      throw error;
-    });
+    await provider.waitForTransaction(transaction, CONFIRM)
+      .catch((error: Error) => {
+        if (!/timed-out/.test(error.message)) throw error;
+        log(`${direction}: not confirmed after 2 minutes, still watching`, transaction);
+        fx.notice('A move is taking longer than usual. Still watching it');
+        return provider.waitForTransaction(transaction, LATE);
+      })
+      .catch((error: Error & { response?: { failure_reason?: string } }) => {
+        if (error.response?.failure_reason) log(`${direction}: ${error.response.failure_reason}`, transaction);
+        throw error;
+      });
     return { transaction, seconds: (performance.now() - start) / 1000 };
   })();
   // Confirmations are reported in the order the keys were pressed, whatever order they land in.
