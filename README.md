@@ -149,6 +149,51 @@ Two things the numbers show. A move costs about 0.1 STRK because the session key
 
 With the audited client (PR #7 and #8), the same account played three more sessions on mainnet, each approved with the device key and each of ten moves: at 1280x720 (first move `0x32c019d1ffc31d33a355137e7c22cce83d0fcba11431fc3f82e6824c734b77b`), at 540x960 (`0x42d73e9f1e4794ff3bb1c47c144f286fb6b74159087c996b57671f4a7accc92`) and at 1280x720 again with the board capped to the viewport (`0x73ebbf9f077d8d222dc90668e1b7e299a79c1a0b777ea7aebd32442d884b059`). The thirty moves confirmed in 4.1 to 9.3 s, none needed a second press. An earlier take that day lost one move for 4 min 13 s: the relayer's nonce had got one ahead of a gap after a gateway refusal that the backend could not classify (kamui issue #143, fixed in PR #144), and the client of the time gave up after two minutes. That is why the client now keeps watching a slow move for ten minutes before it reports it unconfirmed.
 
+## 5. Build your own game with a coding agent
+
+Most Kamui integrations are now written with a coding agent in the loop. The Kamui repository ships a skill for that, [`build-on-kamui`](https://github.com/starknet-innovation/kamui/tree/main/skills/build-on-kamui), reviewed and merged by the Kamui maintainers on 14 December 2026 (kamui PR #123): the facts agents get wrong, the browser flow, the sponsor route, renewals, the error codes and what to do for each, the words to show players, and a checklist to run before saying it works. A test in the SDK keeps it honest: every function the skill names is one the SDK exports. This repository is the finished example the skill points at, and the ["Coding agents"](https://starknet-innovation.github.io/kamui/guide/agents) page of the docs is the long version of this section.
+
+### Install the skill
+
+```sh
+npx skills add starknet-innovation/kamui --skill build-on-kamui   # writes it where your agent looks
+```
+
+Or copy `skills/build-on-kamui/` from the Kamui repository into `.claude/skills/` (Claude Code) or the folder your agent names in its docs. For an agent without skills, the whole docs site is one file: `https://starknet-innovation.github.io/kamui/llms-full.txt`.
+
+### Prompt: a new game from this starter
+
+Copy, fill in the angle brackets, paste:
+
+```text
+Build a game on Kamui, starting from the reference game at https://github.com/haycarlitos/kamui-game-starter: clone it and read README.md and AGENTS.md first. Use the build-on-kamui skill; if it is not installed, read https://github.com/starknet-innovation/kamui/blob/main/skills/build-on-kamui/SKILL.md and the two files under its references/.
+
+The game: <one paragraph: the board or world, what a player does, what lives on chain>.
+
+Keep the starter's shape. A Dojo world in world/ (scarb 2.22.0 and sozo 1.8.7, pinned in world/.tool-versions; deploy with scripts/deploy.ts, since sozo migrate cannot reach mainnet with this build). A client in client/ on @starknetfoundation/kamui-sdk that connects with the game's preset and sends every action as a sponsored session call. A preset.json that names every function a session may call, with a name, a description and whether the game pays for it.
+
+Only I know these. Use them as given; the private one never goes in a file that is committed.
+- Keychain: <https://... and its network, SN_MAIN or SN_SEPOLIA>.
+- Sponsor credentials: this server reads them as SPONSOR_APP_KEY and SPONSOR_SERVER_TOKEN in client/.env (the skill calls them KAMUI_APP_KEY and KAMUI_SPONSOR_TOKEN).
+- Preset id: <my-game>, to be submitted as presets/<my-game>.json in the Kamui repository.
+
+Every sentence a player reads follows the skill's references/vocabulary.md; raw errors go to the History, never to the status line. English, no em dashes or en dashes anywhere. Before you say it works, run the checks in AGENTS.md and the skill's references/checklist.md, and tell me which items you ran and which you could not.
+```
+
+### Prompt: add to this game
+
+```text
+In this repository (the Kamui game starter: read AGENTS.md and README.md first, and use the build-on-kamui skill), add <the feature: a model, an action, a screen>.
+
+The world change goes in world/src with a test next to the existing ones. Every new function a session may call gets an entry in preset.json (entrypoint, name, description, sponsored); without it the keychain shows the request as not reviewed and the sponsor refuses the call with CALL_NOT_SPONSORED. The client change stays within the three layers of "Make it yours" in the README: theme.css for tokens, game.css for layout, fx.ts and explain.ts for what the player sees and reads; main.ts changes only for the new calls.
+
+Run the checks in AGENTS.md. If a step, a version or an address changed, update README.md in the same change. English, no em dashes.
+```
+
+### What the agent cannot do for you
+
+Fund the deployer (section 4), get the game's app key and sponsor token from the backend operator, open the pull request that submits the preset (it can write the file and the description), and approve a session at the keychain: that click is the player's.
+
 ## What is deliberately small
 
 One model, one action, no spawn, no Torii indexer: the client reads the player's square with a single `call` to the `position` view. A real game adds models and actions to `world/src` and entries to `preset.json`; every new function a session may call gets a name and a description there, and `sponsored` says whether the game pays for it.

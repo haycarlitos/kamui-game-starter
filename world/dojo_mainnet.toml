@@ -8,9 +8,10 @@ default = "kamui_game"
 
 [env]
 rpc_url = "https://starknet-mainnet.public.blastapi.io/rpc/v0_9"
-# The deployer account. Keep the key out of this file: pass it with
-#   sozo migrate --profile mainnet --account-address 0x... --private-key $DEPLOYER_KEY
-# or export DOJO_ACCOUNT_ADDRESS and DOJO_PRIVATE_KEY for the shell that runs sozo.
+# `sozo build --profile mainnet` reads this file; the deployment itself is scripts/deploy.ts
+# (README section 4), because sozo migrate cannot compile this Sierra 1.10 build. The deployer
+# account and its key reach that script through DEPLOYER_ADDRESS and DEPLOYER_PRIVATE_KEY in the
+# shell, never through this file.
 
 [writers]
 "kamui_game" = ["kamui_game-actions"]

@@ -44,5 +44,7 @@ without a session, for look-and-feel work.
 
 ## For agents building their own game on Kamui
 
-Start from the skill in the Kamui repository (`skills/build-on-kamui/SKILL.md`) and the guide
-"Build a game" on the docs site. This repository is the finished example that guide walks through.
+That is a different task from working on this repo. Install the skill from the Kamui repository
+(`npx skills add starknet-innovation/kamui --skill build-on-kamui`, or copy `skills/build-on-kamui/`
+into `.claude/skills/`) and start from README section 5, which has the prompts to paste. This
+repository is the finished example the skill and the "Build a game" guide walk through.
