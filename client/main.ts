@@ -223,7 +223,9 @@ function refreshSession(connection: Connection) {
 function move(connection: Connection, direction: Direction) {
   if (ended) { fx.notice('Your session has ended. Start a new session to keep playing'); return; }
   if (now() >= connection.session.validUntil) { endSession(connection, 'Your session expired'); return; }
-  if (movesLeft(connection) <= 0 && !pending.length) { fx.notice('Your session used all its moves. Renew it to keep playing'); return; }
+  // No nonce is left, even while the last moves are in flight: theirs read as free until they land,
+  // so sessionCall would hand one out a second time and the sponsor would refuse it as a duplicate.
+  if (movesLeft(connection) <= 0) { fx.notice('Your session used all its moves. Renew it to keep playing'); return; }
   if (pending.length >= MAX_IN_FLIGHT) { fx.notice('Wait for a move to land'); return; }
   const from = ahead;
   const to = target(ahead, direction);
