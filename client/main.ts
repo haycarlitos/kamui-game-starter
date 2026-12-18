@@ -225,7 +225,11 @@ function move(connection: Connection, direction: Direction) {
   if (now() >= connection.session.validUntil) { endSession(connection, 'Your session expired'); return; }
   // No nonce is left, even while the last moves are in flight: theirs read as free until they land,
   // so sessionCall would hand one out a second time and the sponsor would refuse it as a duplicate.
-  if (movesLeft(connection) <= 0) { fx.notice('Your session used all its moves. Renew it to keep playing'); return; }
+  if (movesLeft(connection) <= 0) {
+    // Renew refuses while moves are in flight, so say that here too instead of sending the player to it.
+    fx.notice(pending.length ? 'Your session used all its moves. Wait for them to land, then renew' : 'Your session used all its moves. Renew it to keep playing');
+    return;
+  }
   if (pending.length >= MAX_IN_FLIGHT) { fx.notice('Wait for a move to land'); return; }
   const from = ahead;
   const to = target(ahead, direction);
