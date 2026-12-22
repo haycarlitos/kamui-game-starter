@@ -1,6 +1,7 @@
 // What the player reads when something goes wrong: one sentence per cause, in their words. The
 // raw text (a backend code, a node error, a keychain answer) stays in the History for support;
 // this module decides the sentence. A studio keeps it as it is or translates the strings.
+import { KamuiSponsorError } from '@starknetfoundation/kamui-sdk';
 import { RpcError } from 'starknet';
 
 export type Explained = {
@@ -51,6 +52,12 @@ export function explain(error: unknown): Explained {
   if (OPERATOR.includes(code)) return failed('The game cannot pay for moves right now. Tell whoever runs it');
   if (MAYBE_SENT.includes(code)) return { sentence: 'The game could not confirm that move. The board will be checked', ended: false, maybeSent: true };
   if (code.startsWith('REVERTED')) return failed('The move was refused');
+  // A sponsor request that got no answer (offline, a dropped connection, the page's deadline) is NETWORK,
+  // with the browser's error as its cause. It may have reached the game and been sent: the board decides.
+  if (error instanceof KamuiSponsorError && error.code === 'NETWORK') {
+    const late = error.cause instanceof Error && (error.cause.name === 'TimeoutError' || error.cause.name === 'AbortError');
+    return { sentence: late ? 'The game did not answer in time. The board will be checked' : 'Could not reach the game. The board will be checked', ended: false, maybeSent: true };
+  }
   if (name === 'TimeoutError' || name === 'AbortError') return { sentence: fromSponsor ? 'The game did not answer in time. Press again' : 'Starknet did not answer in time. The board will be checked', ended: false, maybeSent: !fromSponsor };
   if (fromSponsor && FETCH_FAILED.test(code)) return { sentence: 'Could not reach the game. The board will be checked', ended: false, maybeSent: true };
   if (error instanceof RpcError || FETCH_FAILED.test(message) || name === 'SyntaxError') return { sentence: 'Could not reach Starknet. The board will be checked', ended: false, maybeSent: true };
