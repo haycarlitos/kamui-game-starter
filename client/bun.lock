@@ -5,7 +5,7 @@
     "": {
       "name": "kamui-game-starter-client",
       "dependencies": {
-        "@starknetfoundation/kamui-sdk": "0.2.0",
+        "@starknetfoundation/kamui-sdk": "0.3.0",
         "starknet": "11.12.0",
       },
       "devDependencies": {
@@ -51,7 +51,7 @@
 
     "@starknet-io/types-js": ["@starknet-io/types-js@0.7.10", "", {}, "sha512-1VtCqX4AHWJlRRSYGSn+4X1mqolI1Tdq62IwzoU2vUuEE72S1OlEeGhpvd6XsdqXcfHmVzYfj8k1XtKBQqwo9w=="],
 
-    "@starknetfoundation/kamui-sdk": ["@starknetfoundation/kamui-sdk@0.2.0", "", { "peerDependencies": { "@noble/curves": "^2.4.0", "@noble/hashes": "^2.4.0", "@starknet-io/get-starknet-core": ">=6.0.0", "@starknetfoundation/starknet-start-react": ">=2.0.0", "react": ">=19.0.0", "starknet": "^11.0.0" }, "optionalPeers": ["@starknet-io/get-starknet-core", "@starknetfoundation/starknet-start-react", "react"] }, "sha512-HMzSoIM+0Wu9CL+MpzJNQxnDdX4A7CyFSjkI7w6DlaAfeQQXLcqmWxiuV4HYVoP3ydUwN+uXJ0dlNWM3+8BLMg=="],
+    "@starknetfoundation/kamui-sdk": ["@starknetfoundation/kamui-sdk@0.3.0", "", { "peerDependencies": { "@noble/curves": "^2.4.0", "@noble/hashes": "^2.4.0", "@starknet-io/get-starknet-core": ">=6.0.0", "@starknetfoundation/starknet-start-react": ">=2.0.0", "react": ">=19.0.0", "starknet": "^11.0.0" }, "optionalPeers": ["@starknet-io/get-starknet-core", "@starknetfoundation/starknet-start-react", "react"] }, "sha512-YCvh81w48B3CjGsg4alZ0ds9sK6fYb2H1qlzUahCr0NiN5jKMtU5m9eYsoGGao/nfDkxEd4BPEvpkQG1uOIcSA=="],
 
     "@types/bun": ["@types/bun@1.4.5", "", { "dependencies": { "bun-types": "1.4.5" } }, "sha512-DpgwNI9z0L1S0gtb45QLCWgwCUcMLnsHYMJHQvpNj7erGiCGBvpggltAIeARrtobNMKMuy0UP7i56tKKgwFs/Q=="],
 
