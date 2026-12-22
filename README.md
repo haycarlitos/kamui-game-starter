@@ -67,7 +67,7 @@ Without a funding policy the backend sponsors any call from its anonymous develo
 # from the repository root
 cd client
 cp .env.example .env               # RPC_URL, ACTIONS_ADDRESS, KEYCHAIN_URL, API_URL, and the sponsor credentials
-bun install                        # @starknetfoundation/kamui-sdk 0.2.0 and starknet 11.12.0 from npm
+bun install                        # @starknetfoundation/kamui-sdk 0.3.0 and starknet 11.12.0 from npm
 bun run start                      # http://localhost:5177
 ```
 
@@ -75,7 +75,7 @@ Open the page, click "Play with Kamui", sign in at the keychain, approve the ses
 
 A session covers two hours and 200 moves by default (`SESSION_HOURS` and `SESSION_MOVES` in `client/.env`). When under a tenth of either is left, the session chip says so ("session running out, 14 moves left") and a Renew button appears: one approval at the keychain, through `beginExtend`, gives the same session key fresh moves and time, and the game goes on. A denied renewal changes nothing; the current session runs on. When its moves are spent the pad rests and Renew stays; when it expires, or the account stops accepting it, the page says why and offers Start a new session.
 
-The client depends on the published SDK, `@starknetfoundation/kamui-sdk` 0.2.0 (on npm since 10 December 2026), with `starknet` 11.12.0 as its peer. The scripts in `scripts/` keep `starknet` 10.8.0: they never import the SDK, and they were verified with that version. Verified on 10 December 2026 against the Kamui `main` branch of that day (keychain and backend at commit `968c348`; section 2 above describes `main` as of 12 December, after the funding policy replaced the budgets file): one session grant and ten sponsored moves on mainnet, 7.2 to 7.8 seconds each (the table is in the Kamui docs, `docs/guide/games.md`, "On mainnet").
+The client depends on the published SDK, `@starknetfoundation/kamui-sdk` 0.3.0 (on npm since 21 December 2026), with `starknet` 11.12.0 as its peer. The scripts in `scripts/` keep `starknet` 10.8.0: they never import the SDK, and they were verified with that version. Verified on 10 December 2026 against the Kamui `main` branch of that day (keychain and backend at commit `968c348`; section 2 above describes `main` as of 12 December, after the funding policy replaced the budgets file): one session grant and ten sponsored moves on mainnet, 7.2 to 7.8 seconds each (the table is in the Kamui docs, `docs/guide/games.md`, "On mainnet").
 
 ### Make it yours
 
