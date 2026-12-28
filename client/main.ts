@@ -253,8 +253,10 @@ function move(connection: Connection, direction: Direction) {
     } catch (error) {
       // The sponsor refused before sending (a limit, a fee, a bad request): the nonce is still free
       // on chain, so hand it back; otherwise every refusal would count as a move spent.
+      // A nonce the sponsor holds for another move is not free: the next move goes past it.
       const nonces = connection.session.nonces;
-      if (!explain(error).maybeSent && nonces && nonces.next === ready.offset + 1) {
+      const { maybeSent, taken } = explain(error);
+      if (!maybeSent && !taken && nonces && nonces.next === ready.offset + 1) {
         connection.session.nonces = { ...nonces, next: ready.offset };
         saveConnection(connection, store);
         fx.budget(movesLeft(connection));

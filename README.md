@@ -1,6 +1,6 @@
 # Kamui game starter
 
-A small on-chain game that shows what a game on [Kamui](https://github.com/starknet-innovation/kamui) feels like: the player signs in once with a passkey or a Google account, approves a session that may only call `move()` on the game, and then plays. Each move is a Starknet transaction signed by the session key and paid by the game's sponsor. Nothing to confirm, no gas to buy.
+A small on-chain game that shows what a game on [Kamui](https://github.com/starknet-innovation/kamui) feels like: the player signs in once with a passkey or a Google account, approves a session that may only call `move()` on the game, and then plays. Each move is a Starknet transaction signed by the session key and paid by the game. Nothing to confirm, no gas to buy.
 
 - `world/`: a [Dojo](https://dojoengine.org) world with one model (`Position`) and one action (`move`). Players stand on a 16 by 16 board.
 - `client/`: a web page on the Kamui SDK. It connects with the game's reviewed preset and sends moves as sponsored session calls.
@@ -66,8 +66,8 @@ Without a funding policy the backend sponsors any call from its anonymous develo
 ```sh
 # from the repository root
 cd client
-cp .env.example .env               # RPC_URL, ACTIONS_ADDRESS, KEYCHAIN_URL, API_URL, and the sponsor credentials
-bun install                        # @starknetfoundation/kamui-sdk 0.3.0 and starknet 11.12.0 from npm
+cp .env.example .env               # RPC_URL, ACTIONS_ADDRESS, KEYCHAIN_URL, and who pays: PAYMASTER_URL or API_URL
+bun install                        # @starknetfoundation/kamui-sdk 0.5.0 and starknet 11.12.0 from npm
 bun run start                      # http://localhost:5177
 ```
 
@@ -75,7 +75,7 @@ Open the page, click "Play with Kamui", sign in at the keychain, approve the ses
 
 A session covers two hours and 200 moves by default (`SESSION_HOURS` and `SESSION_MOVES` in `client/.env`). When under a tenth of either is left, the session chip says so ("session running out, 14 moves left") and a Renew button appears: one approval at the keychain, through `beginExtend`, gives the same session key fresh moves and time, and the game goes on. A denied renewal changes nothing; the current session runs on. When its moves are spent the pad rests and Renew stays; when it expires, or the account stops accepting it, the page says why and offers Start a new session.
 
-The client depends on the published SDK, `@starknetfoundation/kamui-sdk` 0.3.0 (on npm since 21 December 2026), with `starknet` 11.12.0 as its peer. The scripts in `scripts/` keep `starknet` 10.8.0: they never import the SDK, and they were verified with that version. Verified on 10 December 2026 against the Kamui `main` branch of that day (keychain and backend at commit `968c348`; section 2 above describes `main` as of 12 December, after the funding policy replaced the budgets file): one session grant and ten sponsored moves on mainnet, 7.2 to 7.8 seconds each (the table is in the Kamui docs, `docs/guide/games.md`, "On mainnet").
+The client depends on the published SDK, `@starknetfoundation/kamui-sdk` 0.5.0 (on npm since 28 December 2026), with `starknet` 11.12.0 as its peer. The scripts in `scripts/` keep `starknet` 10.8.0: they never import the SDK, and they were verified with that version. Verified on 10 December 2026 against the Kamui `main` branch of that day (keychain and backend at commit `968c348`; section 2 above describes `main` as of 12 December, after the funding policy replaced the budgets file): one session grant and ten sponsored moves on mainnet, 7.2 to 7.8 seconds each (the table is in the Kamui docs, `docs/guide/games.md`, "On mainnet").
 
 ### Make it yours
 
@@ -112,9 +112,35 @@ Then:
 
 1. Put the mainnet `actions` address (printed at the end, also in `deployments/mainnet.json`) in `preset.json` under `SN_MAIN`, and your public origin (bare `https://...`, no path) in `origins`.
 2. This game's preset is merged as `presets/game-starter.json` in the Kamui repository. For your own game, open a pull request adding `presets/<your-id>.json` (the review process is in `presets/README.md` there). Until it is merged and deployed, the hosted keychain shows the request's raw scope with a note that it is not reviewed; the game still works.
-3. Ask the Kamui team for the game's app key and sponsor token (quickstart, step 2) and put them in the client's `.env`. The backend operator adds the budget with `"preset": "game-starter"`; the sponsor's relayer pays for every move the preset marks sponsored.
-4. Run the client with `KEYCHAIN_URL` pointing at the hosted keychain and `RPC_URL` at a mainnet node.
-5. On the backend that serves this game's `/sponsor`, set `TRUSTED_PROXY_HOPS=1` and raise the sponsor route's per-client limit, for example `RATE_LIMITS=sponsor=60/600`. The game server proxies every player's call and appends their address to `X-Forwarded-For`; without the hop count the backend keys its limit on the game server's own address, so every player shares one bucket of 30 calls per minute. And one player alone can make about 50 per minute (six moves in flight, each about 7.5 s), so the default 30 per client would refuse moves in normal play. If the game server itself sits behind a load balancer, count that hop too (`TRUSTED_PROXY_HOPS=2`).
+3. Get an API key from a paymaster that sponsors calls, and put it in `client/.env` with its address (`PAYMASTER_URL`, `PAYMASTER_API_KEY`). On mainnet the game pays for its own moves this way; Kamui's hosted backend has no budget for apps there.
+4. Set `KEYCHAIN_URL=https://keychain.kamui.page` and `RPC_URL` to a mainnet node, and run the client.
+
+### Who can spend your paymaster's balance
+
+This game has no login, so anyone can post to `/api/sponsor`. `client/paymaster.ts` pays for one thing only: a single `move` on `ACTIONS_ADDRESS`, signed by a session, from an account of a class the keychain uses. Before it pays, it runs the move against the node without sending it, so the account itself checks the signature, the session and the nonce. Then come the limits: once per signed move, 60 moves a minute for one account (`PAYMASTER_MOVES_PER_MINUTE`) and 500 a day for everybody (`PAYMASTER_MOVES_PER_DAY`). On 28 December 2026 a move cost 0.07 to 0.11 STRK, depending on the gas price, so 500 moves are 35 to 55 STRK.
+
+- **The counts are kept in memory.** A restart forgets them, and two servers would count apart. For more than one server, move them to a shared store.
+- **The daily limit counts moves, not STRK.** A sponsored request carries no fee limit, so set one with your paymaster too.
+- **One person with many accounts can use up the day.** If that matters, put a login in front of the route.
+- **Kamui pays for the session's approval.** The keychain sends it, so your paymaster only pays for moves.
+
+### With a Kamui backend instead
+
+Leave `PAYMASTER_URL` empty and the moves go to `API_URL`'s `/sponsor` with `SPONSOR_APP_KEY` and `SPONSOR_SERVER_TOKEN`. The backend's operator adds the budget with `"preset": "game-starter"`. On that backend set `TRUSTED_PROXY_HOPS=1` and raise the per-client limit, for example `RATE_LIMITS=sponsor=60/600`: this server appends each player's address to `X-Forwarded-For`, and without the hop count every player shares one bucket of 30 calls a minute, while one player alone can make about 50. If the game server sits behind a load balancer, count that hop too (`TRUSTED_PROXY_HOPS=2`).
+
+### Reference run: moves paid by the game's own paymaster
+
+On 28 December 2026 a player signed in at the hosted mainnet keychain in a browser, approved the session and made eight moves, paid by Chipi Pay's paymaster through this server. All eight landed, for 0.58 STRK in total: 0.083 for the first, 0.076 for the second and 0.070 for each of the rest. The first is `0x55d4acfed05281387020327848b9ee67d6b46c022a861eb5d51efd4745cf23c` and the last `0x43a0df4cd33b39d47be691c272861872e50f58af258333485d7e3428a593e50`.
+
+Earlier that day a script played three moves on mainnet through this server, with the same paymaster. They were started together and all landed:
+
+| Move | Transaction | Fee (STRK) |
+|---|---|---:|
+| Right | `0x52ca22c6d220a8711bf2831e03d2442f17c523c43eaa83468b73304d3482318` | 0.084 |
+| Down | `0x7b0bcda54e8f134d0c988a4fb4627159ec8cfb7b3568d50d5f3257cac13be9c` | 0.077 |
+| Right | `0x46cd0e9ebbd6187f38fb680dc467f3c866f010e593856f5b41da8553f335071` | 0.070 |
+
+The server refused a forged signature, a call to another function, a move posted twice and a move that had already landed, and paid for none of them. The account was a test account of an older class, named in `KAMUI_ACCOUNT_CLASSES` for that run, and its session was approved by a script.
 
 ### Reference run: ten moves through a session
 
@@ -174,7 +200,7 @@ Keep the starter's shape. A Dojo world in world/ (scarb 2.22.0 and sozo 1.8.7, p
 
 Only I know these. Use them as given; the private one never goes in a file that is committed.
 - Keychain: <https://... and its network, SN_MAIN or SN_SEPOLIA>.
-- Sponsor credentials: this server reads them as SPONSOR_APP_KEY and SPONSOR_SERVER_TOKEN in client/.env (the skill calls them KAMUI_APP_KEY and KAMUI_SPONSOR_TOKEN).
+- Who pays: my SNIP-29 paymaster, <https://...>. This server reads its address and key as PAYMASTER_URL and PAYMASTER_API_KEY in client/.env.
 - Preset id: <my-game>, to be submitted as presets/<my-game>.json in the Kamui repository.
 
 Every sentence a player reads follows the skill's references/vocabulary.md; raw errors go to the History, never to the status line. English, no em dashes or en dashes anywhere. Before you say it works, run the checks in AGENTS.md and the skill's references/checklist.md, and tell me which items you ran and which you could not.
@@ -192,7 +218,7 @@ Run the checks in AGENTS.md. If a step, a version or an address changed, update 
 
 ### What the agent cannot do for you
 
-Fund the deployer (section 4), get the game's app key and sponsor token from the backend operator, open the pull request that submits the preset (it can write the file and the description), and approve a session at the keychain: that click is the player's.
+Fund the deployer (section 4), get a paymaster account and its API key, open the pull request that submits the preset (it can write the file and the description), and approve a session at the keychain: that click is the player's.
 
 ## What is deliberately small
 

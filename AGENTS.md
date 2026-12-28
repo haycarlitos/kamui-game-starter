@@ -17,7 +17,7 @@ on mainnet; this file is how to change the code without breaking what the README
 
 ```sh
 (cd world && sozo build && sozo test)        # the world: two world tests, two model tests
-(cd client && bun install && bun run typecheck)
+(cd client && bun install && bun run typecheck && bun test)
 (cd scripts && bun install)                 # deploy and move need a chain and the env in README sections 1 and 4
 ```
 
@@ -37,7 +37,7 @@ without a session, for look-and-feel work.
   `index.html`; controls are at least 44 px; every animation stops under reduced motion. Keep it
   that way when adding to the HUD.
 - **English**, no em dashes or en dashes anywhere.
-- **Secrets** (`DEPLOYER_PRIVATE_KEY`, the sponsor token, the RPC URL with a key) come from the
+- **Secrets** (`DEPLOYER_PRIVATE_KEY`, the sponsor token, the paymaster key, the RPC URL with a key) come from the
   environment or `client/.env`, which git ignores. Never print them, never commit them.
 - **The README is the test.** A change that alters a step, a version or an address updates the
   README in the same commit.
