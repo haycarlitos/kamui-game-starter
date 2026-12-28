@@ -130,7 +130,9 @@ Leave `PAYMASTER_URL` empty and the moves go to `API_URL`'s `/sponsor` with `SPO
 
 ### Reference run: moves paid by the game's own paymaster
 
-On 28 December 2026 a script played three moves on mainnet through this server, with Chipi Pay's paymaster. They were started together and all landed:
+On 28 December 2026 a player signed in at the hosted mainnet keychain in a browser, approved the session and made eight moves, paid by Chipi Pay's paymaster through this server. All eight landed, for 0.58 STRK in total: 0.083 for the first, 0.076 for the second and 0.070 for each of the rest. The first is `0x55d4acfed05281387020327848b9ee67d6b46c022a861eb5d51efd4745cf23c` and the last `0x43a0df4cd33b39d47be691c272861872e50f58af258333485d7e3428a593e50`.
+
+Earlier that day a script played three moves on mainnet through this server, with the same paymaster. They were started together and all landed:
 
 | Move | Transaction | Fee (STRK) |
 |---|---|---:|
@@ -138,7 +140,7 @@ On 28 December 2026 a script played three moves on mainnet through this server, 
 | Down | `0x7b0bcda54e8f134d0c988a4fb4627159ec8cfb7b3568d50d5f3257cac13be9c` | 0.077 |
 | Right | `0x46cd0e9ebbd6187f38fb680dc467f3c866f010e593856f5b41da8553f335071` | 0.070 |
 
-The server refused a forged signature, a call to another function, a move posted twice and a move that had already landed, and paid for none of them. The account was a test account of an older class, named in `KAMUI_ACCOUNT_CLASSES` for that run, and its session was approved by a script. **Not run yet:** the same thing in a browser, signed in at the hosted keychain.
+The server refused a forged signature, a call to another function, a move posted twice and a move that had already landed, and paid for none of them. The account was a test account of an older class, named in `KAMUI_ACCOUNT_CLASSES` for that run, and its session was approved by a script.
 
 ### Reference run: ten moves through a session
 
