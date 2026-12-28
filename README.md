@@ -117,7 +117,7 @@ Then:
 
 ### Who can spend your paymaster's balance
 
-This game has no login, so anyone can post to `/api/sponsor`. `client/paymaster.ts` pays for one thing only: a single `move` on `ACTIONS_ADDRESS`, signed by a session, from an account of a class the keychain uses. Before it pays, it runs the move against the node without sending it, so the account itself checks the signature, the session and the nonce. Then come the limits: once per signed move, 60 moves a minute for one account (`PAYMASTER_MOVES_PER_MINUTE`) and 500 a day for everybody (`PAYMASTER_MOVES_PER_DAY`). At 0.07 to 0.09 STRK a move, 500 moves are about 40 STRK.
+This game has no login, so anyone can post to `/api/sponsor`. `client/paymaster.ts` pays for one thing only: a single `move` on `ACTIONS_ADDRESS`, signed by a session, from an account of a class the keychain uses. Before it pays, it runs the move against the node without sending it, so the account itself checks the signature, the session and the nonce. Then come the limits: once per signed move, 60 moves a minute for one account (`PAYMASTER_MOVES_PER_MINUTE`) and 500 a day for everybody (`PAYMASTER_MOVES_PER_DAY`). On 28 December 2026 a move cost 0.07 to 0.11 STRK, depending on the gas price, so 500 moves are 35 to 55 STRK.
 
 - **The counts are kept in memory.** A restart forgets them, and two servers would count apart. For more than one server, move them to a shared store.
 - **The daily limit counts moves, not STRK.** A sponsored request carries no fee limit, so set one with your paymaster too.

@@ -40,6 +40,8 @@ function limits({ movesPerMinute, movesPerDay }: PaymasterOptions) {
   /** Null after writing the move down, or the refusal. No `await` inside: two requests cannot both pass. */
   return ({ account, nonce, executeBefore }: PaymasterInvoke): Response | null => {
     const now = Date.now();
+    // Asking the node takes time: the move may have expired since, and with it the record of a first copy.
+    if (executeBefore * 1000 <= now) return refuse(400, 'BAD_OUTSIDE_WINDOW');
     for (const [move, expires] of paid) if (expires <= now) paid.delete(move);
     for (const [who, times] of recent) if (times.every((time) => now - time >= MINUTE)) recent.delete(who);
     if (Math.floor(now / DAY) !== day) { day = Math.floor(now / DAY); today = 0; }

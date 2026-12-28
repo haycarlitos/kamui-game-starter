@@ -109,7 +109,28 @@ test('one signed move is paid for once, also when it is posted twice at the same
   expect(answers.map(({ status }) => status).sort()).toEqual(['fulfilled', 'rejected']);
   const error = await failure(play(route, call));
   expect(error.code).toBe('SPONSOR_NONCE_IN_FLIGHT');
-  expect(explain(error).collided).toBe(true);
+  // The page then goes past this nonce: it neither hands it back nor searches for it again.
+  expect(explain(error)).toMatchObject({ taken: true, ended: false });
+  expect(explain(error).collided).toBeUndefined();
+  expect(sent).toHaveLength(1);
+});
+
+test('a move that expires while the node is asked is not paid for, also when a first copy was', async () => {
+  const route = paymasterRoute(options);
+  const call = await signed();
+  const realNow = Date.now;
+  let answer = () => {};
+  runs = () => new Promise((resolve) => { answer = () => resolve([]); });
+  const late = play(route, call);
+  runs = async () => [];
+  expect(await play(route, call)).toBe('0xabc');
+  try {
+    Date.now = () => realNow() + 601_000;
+    answer();
+    expect((await failure(late)).code).toBe('BAD_OUTSIDE_WINDOW');
+  } finally {
+    Date.now = realNow;
+  }
   expect(sent).toHaveLength(1);
 });
 

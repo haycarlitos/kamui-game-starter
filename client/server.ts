@@ -72,7 +72,8 @@ const positive = (name: string, fallback: number) => {
 
 /** The route that pays through PAYMASTER_URL, after checking that the node and the keychain are on one network. */
 async function ownPaymaster(url: string) {
-  const withDeadline = (ms: number) => (input: RequestInfo | URL, init?: RequestInit) => fetch(input, { ...init, signal: AbortSignal.timeout(ms) });
+  if (!/^(https:\/\/|http:\/\/(localhost|127\.0\.0\.1|\[::1\])(:|\/|$))/.test(url)) throw new Error('PAYMASTER_URL must start with https://, since the API key travels with every request');
+  const withDeadline = (ms: number, more: RequestInit = {}) => (input: RequestInfo | URL, init?: RequestInit) => fetch(input, { ...init, ...more, signal: AbortSignal.timeout(ms) });
   const provider = new RpcProvider({ nodeUrl: RPC_URL, baseFetch: withDeadline(10_000) });
   const chainId = await provider.getChainId();
   const keychain = (await fetch(`${config.keychainUrl.replace(/\/+$/, '')}/config.json`, { signal: AbortSignal.timeout(10_000) })
@@ -80,8 +81,9 @@ async function ownPaymaster(url: string) {
     .catch(() => { throw new Error(`could not read ${config.keychainUrl}/config.json, which names the accounts to pay for`); })) as { chain: string; classHash: string; legacyClasses?: { classHash: string }[] };
   if (BigInt(`0x${Buffer.from(keychain.chain).toString('hex')}`) !== BigInt(chainId)) throw new Error(`KEYCHAIN_URL is on ${keychain.chain} and RPC_URL is on another network`);
   // The classes the keychain signs players in to. Restart the server when Kamui adds one.
-  const accountClasses = process.env.KAMUI_ACCOUNT_CLASSES?.split(',') ?? [keychain.classHash, ...(keychain.legacyClasses ?? []).map((legacy) => legacy.classHash)];
-  const paymaster = new PaymasterRpc({ nodeUrl: url, headers: { 'x-paymaster-api-key': required('PAYMASTER_API_KEY') }, baseFetch: withDeadline(15_000) });
+  const named = (process.env.KAMUI_ACCOUNT_CLASSES ?? '').split(',').map((name) => name.trim()).filter(Boolean);
+  const accountClasses = named.length ? named : [keychain.classHash, ...(keychain.legacyClasses ?? []).map((legacy) => legacy.classHash)];
+  const paymaster = new PaymasterRpc({ nodeUrl: url, headers: { 'x-paymaster-api-key': required('PAYMASTER_API_KEY') }, baseFetch: withDeadline(15_000, { redirect: 'error' }) }); // a redirect would take the key elsewhere
   return paymasterRoute({ chainId, provider, paymaster, accountClasses, actions: config.actions, movesPerMinute: positive('PAYMASTER_MOVES_PER_MINUTE', 60), movesPerDay: positive('PAYMASTER_MOVES_PER_DAY', 500) });
 }
 const payForMove = PAYMASTER_URL ? await ownPaymaster(PAYMASTER_URL) : null;

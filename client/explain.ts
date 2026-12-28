@@ -12,6 +12,8 @@ export type Explained = {
   maybeSent?: boolean;
   /** The account saw this move's nonce already: another copy of the session used it. The session itself is fine. */
   collided?: boolean;
+  /** The sponsor holds this move's nonce for a move that may still land: the next move takes the nonce after it. */
+  taken?: boolean;
   /** The sponsor asks for the same call again after this many milliseconds; nothing was sent. */
   retryAfter?: number;
 };
@@ -49,7 +51,8 @@ export function explain(error: unknown): Explained {
   const ended = (sentence: string) => ({ sentence, ended: true });
   const failed = (sentence: string) => ({ sentence, ended: false });
   if (message === EXHAUSTED || SESSION_OVER.some((text) => code.includes(text))) return ended('Your session has ended');
-  if (code.includes('duplicated nonce') || NONCE_TAKEN.includes(code)) return { sentence: 'That move collided with one from another tab. Press again', ended: false, collided: true };
+  if (NONCE_TAKEN.includes(code)) return { sentence: 'That move collided with one from another tab. Press again', ended: false, taken: true };
+  if (code.includes('duplicated nonce')) return { sentence: 'That move collided with one from another tab. Press again', ended: false, collided: true };
   if (code === 'RELAYER_BUSY') return { sentence: 'The game is busy for a second. Press again', ended: false, retryAfter: 1000 };
   if (NODE.includes(code)) return failed('Could not reach Starknet. Press again');
   if (RATE.includes(code)) return { sentence: 'Too many moves right now. Wait a minute and try again', ended: false, retryAfter: 60_000 };
