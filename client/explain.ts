@@ -1,6 +1,7 @@
 // What the player reads when something goes wrong: one sentence per cause, in their words. The
 // raw text (a backend code, a node error, a keychain answer) stays in the History for support;
 // this module decides the sentence. A studio keeps it as it is or translates the strings.
+import { KamuiSponsorError } from '@starknetfoundation/kamui-sdk';
 import { RpcError } from 'starknet';
 
 export type Explained = {
@@ -25,7 +26,11 @@ const BUDGET = ['FUNDING_CAP', 'ACCOUNT_FUNDING_CAP'];
 /** Starknet's fee for this transaction is above what the sponsor pays per transaction. */
 const FEE = ['FEE_ABOVE_CEILING', 'FUNDING_FEE_CEILING'];
 /** The sponsor answered after it may have sent the transaction: the board decides. */
-const MAYBE_SENT = ['INTERNAL', 'RPC_ERROR', 'UPSTREAM_UNAVAILABLE', 'PAYMASTER_SUBMISSION_UNCERTAIN', 'FUNDING_ALREADY_DEBITED', 'PROVER_FAILED', 'no transaction hash in the answer'];
+const MAYBE_SENT = ['NETWORK', 'INTERNAL', 'RPC_ERROR', 'UPSTREAM_UNAVAILABLE', 'PAYMASTER_SUBMISSION_UNCERTAIN', 'FUNDING_ALREADY_DEBITED', 'PROVER_FAILED', 'no transaction hash in the answer'];
+/** The sponsor has this move's nonce already, in flight or landed. */
+const NONCE_TAKEN = ['SPONSOR_NONCE_IN_FLIGHT', 'SPONSOR_NONCE_USED'];
+/** The node could not be asked, before anything was sent. */
+const NODE = ['RPC_UNAVAILABLE'];
 /** The reverts that mean the session itself is over: expired, or no longer accepted by the account. */
 const SESSION_OVER = ['now >= execute_before', 'invalid session'];
 const FETCH_FAILED = /^(Failed to fetch|Load failed|NetworkError)/;
@@ -37,13 +42,16 @@ export const EXHAUSTED = 'the session has used all its moves';
 export function explain(error: unknown): Explained {
   const message = error instanceof Error ? error.message : String(error);
   const fromSponsor = message.startsWith('sponsor: ');
-  const code = message.replace(/^sponsor: /, '');
+  // A revert's reason is only in the message; every other sponsor error is told by its code, since the
+  // message can carry a detail after it (`sponsor: NETWORK: Failed to fetch`).
+  const code = error instanceof KamuiSponsorError && !['REVERTED', 'HTTP_ERROR', 'NO_TRANSACTION_HASH'].includes(error.code) ? error.code : message.replace(/^sponsor: /, '');
   const name = error instanceof Error ? error.name : '';
   const ended = (sentence: string) => ({ sentence, ended: true });
   const failed = (sentence: string) => ({ sentence, ended: false });
   if (message === EXHAUSTED || SESSION_OVER.some((text) => code.includes(text))) return ended('Your session has ended');
-  if (code.includes('duplicated nonce')) return { sentence: 'That move collided with one from another tab. Press again', ended: false, collided: true };
+  if (code.includes('duplicated nonce') || NONCE_TAKEN.includes(code)) return { sentence: 'That move collided with one from another tab. Press again', ended: false, collided: true };
   if (code === 'RELAYER_BUSY') return { sentence: 'The game is busy for a second. Press again', ended: false, retryAfter: 1000 };
+  if (NODE.includes(code)) return failed('Could not reach Starknet. Press again');
   if (RATE.includes(code)) return { sentence: 'Too many moves right now. Wait a minute and try again', ended: false, retryAfter: 60_000 };
   if (BUDGET.includes(code)) return failed('The game has reached its spending limit for now. Try again later');
   if (FEE.includes(code)) return failed('Starknet fees are higher right now than the game will pay. Try again in a few minutes');

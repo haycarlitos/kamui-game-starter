@@ -1,4 +1,4 @@
-# What a pull request must pass: the client and the scripts compile, the preset names the deployed
+# What a pull request must pass: the client's tests, the client and the scripts compile, the preset names the deployed
 # actions contract, and the world is formatted. The world's build and tests need the Dojo toolchain
 # (world/.tool-versions); run `sozo build && sozo test` in world/ before pushing.
 name: check
@@ -21,6 +21,7 @@ jobs:
         run: |
           bun install --frozen-lockfile
           bun run typecheck
+          bun test
       - name: scripts compile
         working-directory: scripts
         run: |
