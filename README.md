@@ -67,7 +67,7 @@ Without a funding policy the backend sponsors any call from its anonymous develo
 # from the repository root
 cd client
 cp .env.example .env               # RPC_URL, ACTIONS_ADDRESS, KEYCHAIN_URL, and who pays: PAYMASTER_URL or API_URL
-bun install                        # @starknetfoundation/kamui-sdk 0.5.0 and starknet 11.12.0 from npm
+bun install                        # @starknetfoundation/kamui-sdk 0.5.1 and starknet 11.12.0 from npm
 bun run start                      # http://localhost:5177
 ```
 
@@ -75,7 +75,7 @@ Open the page, click "Play with Kamui", sign in at the keychain, approve the ses
 
 A session covers two hours and 200 moves by default (`SESSION_HOURS` and `SESSION_MOVES` in `client/.env`). When under a tenth of either is left, the session chip says so ("session running out, 14 moves left") and a Renew button appears: one approval at the keychain, through `beginExtend`, gives the same session key fresh moves and time, and the game goes on. A denied renewal changes nothing; the current session runs on. When its moves are spent the pad rests and Renew stays; when it expires, or the account stops accepting it, the page says why and offers Start a new session.
 
-The client depends on the published SDK, `@starknetfoundation/kamui-sdk` 0.5.0 (on npm since 28 December 2026), with `starknet` 11.12.0 as its peer. The scripts in `scripts/` keep `starknet` 10.8.0: they never import the SDK, and they were verified with that version. Verified on 10 December 2026 against the Kamui `main` branch of that day (keychain and backend at commit `968c348`; section 2 above describes `main` as of 12 December, after the funding policy replaced the budgets file): one session grant and ten sponsored moves on mainnet, 7.2 to 7.8 seconds each (the table is in the Kamui docs, `docs/guide/games.md`, "On mainnet").
+The client depends on the published SDK, `@starknetfoundation/kamui-sdk` 0.5.1 (on npm since 29 December 2026), with `starknet` 11.12.0 as its peer. The scripts in `scripts/` keep `starknet` 10.8.0: they never import the SDK, and they were verified with that version. Verified on 10 December 2026 against the Kamui `main` branch of that day (keychain and backend at commit `968c348`; section 2 above describes `main` as of 12 December, after the funding policy replaced the budgets file): one session grant and ten sponsored moves on mainnet, 7.2 to 7.8 seconds each (the table is in the Kamui docs, `docs/guide/games.md`, "On mainnet").
 
 ### Make it yours
 
@@ -117,7 +117,7 @@ Then:
 
 ### Who can spend your paymaster's balance
 
-This game has no login, so anyone can post to `/api/sponsor`. `client/paymaster.ts` pays for one thing only: a single `move` on `ACTIONS_ADDRESS`, signed by a session, from an account of a class the keychain uses. Before it pays, it runs the move against the node without sending it, so the account itself checks the signature, the session and the nonce. Then come the limits: once per signed move, 60 moves a minute for one account (`PAYMASTER_MOVES_PER_MINUTE`) and 500 a day for everybody (`PAYMASTER_MOVES_PER_DAY`). On 28 December 2026 a move cost 0.07 to 0.11 STRK, depending on the gas price, so 500 moves are 35 to 55 STRK.
+This game has no login, so anyone can post to `/api/sponsor`. `client/paymaster.ts` pays for one thing only: a single `move` on `ACTIONS_ADDRESS`, signed by a session, from an account of a class the keychain uses. Before it pays, it runs the move against the node without sending it, so the account itself checks the signature, the session and the nonce. Then come the limits: once per signed move, 60 moves a minute for one account (`PAYMASTER_MOVES_PER_MINUTE`) and 500 a day for everybody (`PAYMASTER_MOVES_PER_DAY`). A move cost 0.07 to 0.11 STRK on 28 December 2026 and 0.22 to 0.28 on 29 December, when the paymaster added a tip to each transaction. At those prices 500 moves are 35 to 140 STRK.
 
 - **The counts are kept in memory.** A restart forgets them, and two servers would count apart. For more than one server, move them to a shared store.
 - **The daily limit counts moves, not STRK.** A sponsored request carries no fee limit, so set one with your paymaster too.
@@ -132,7 +132,9 @@ Leave `PAYMASTER_URL` empty and the moves go to `API_URL`'s `/sponsor` with `SPO
 
 On 28 December 2026 a player signed in at the hosted mainnet keychain in a browser, approved the session and made eight moves, paid by Chipi Pay's paymaster through this server. All eight landed, for 0.58 STRK in total: 0.083 for the first, 0.076 for the second and 0.070 for each of the rest. The first is `0x55d4acfed05281387020327848b9ee67d6b46c022a861eb5d51efd4745cf23c` and the last `0x43a0df4cd33b39d47be691c272861872e50f58af258333485d7e3428a593e50`.
 
-Earlier that day a script played three moves on mainnet through this server, with the same paymaster. They were started together and all landed:
+On 29 December 2026 the client played again in a browser, on SDK 0.5.1: eleven moves, all landed, for 2.53 STRK in total. Each used the same gas as the day before (4,228,240 L2 gas), and about 1.84 STRK of the total was the tip the paymaster chose, 36 to 51 gfri per unit of L2 gas; on 28 December it chose none. The first is `0x4a61147010b3b45bb955fab79133c5c0488f144ee1c4faf12782d5a6711b895` and the last `0x10e2bcf7a12214e101d376bcd5a595c1f42d661ca9ff23b323c6e5f9bcd076c`.
+
+On 28 December, before the browser run, a script played three moves on mainnet through this server, with the same paymaster. They were started together and all landed:
 
 | Move | Transaction | Fee (STRK) |
 |---|---|---:|
